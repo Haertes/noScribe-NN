@@ -1,0 +1,130 @@
+name: Windows-Build
+
+# Baut die fertige Windows-Version (noScribe + Editor) und legt sie als
+# Download in ein GitHub-Release. Start über den "Run workflow"-Knopf im
+# Actions-Tab oder automatisch bei einem Versions-Tag (v*).
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write   # zum Anlegen des Releases
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Quellcode noScribe holen
+        uses: actions/checkout@v4
+
+      - name: Quellcode Editor holen
+        uses: actions/checkout@v4
+        with:
+          repository: Haertes/noScribeEditor-NN
+          path: editor-src
+
+      - name: Python 3.12 einrichten
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Editor bauen
+        working-directory: editor-src
+        run: |
+          python -m venv venv
+          venv\Scripts\python -m pip install --upgrade pip
+          venv\Scripts\pip install -r environments/requirements.txt
+          venv\Scripts\pyinstaller --noconfirm noScribeEdit_win.spec
+
+      - name: Editor in noScribe einbetten
+        shell: pwsh
+        run: |
+          if (Test-Path NNNoscribeEdit) { Remove-Item -Recurse -Force NNNoscribeEdit }
+          New-Item -ItemType Directory NNNoscribeEdit | Out-Null
+          Copy-Item -Recurse editor-src/dist/NNNoscribeEdit/* NNNoscribeEdit/
+
+      - name: noScribe bauen
+        run: |
+          python -m venv venv
+          venv\Scripts\python -m pip install --upgrade pip
+          venv\Scripts\pip install -r environments/requirements_win_cpu.txt
+          venv\Scripts\pyinstaller --noconfirm pyinstaller/noScribe_win.spec
+
+      - name: Build prüfen (Datei vorhanden?)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path dist/NNNoscribe/NNNoscribe.exe)) { throw "NNNoscribe.exe fehlt!" }
+          # PyInstaller 6 legt gebündelte Daten unter _internal/ ab, daher rekursiv suchen
+          $edit = Get-ChildItem -Path dist/NNNoscribe -Recurse -Filter NNNoscribeEdit.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $edit) { throw "NNNoscribeEdit.exe fehlt!" }
+          Write-Host "OK: NNNoscribe.exe vorhanden, Editor unter $($edit.FullName)"
+
+      - name: Windows-Lauftest (Modell-Download + Transkription auf echtem Windows)
+        shell: pwsh
+        run: |
+          # Test-WAV erzeugen (6s leises Rauschen, mit System-Python)
+          $wav = Join-Path (Get-Location) "test.wav"
+          $out = Join-Path (Get-Location) "out.html"
+          python -c "import wave,struct,random; w=wave.open(r'$wav','w'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(b''.join(struct.pack('<h', random.randint(-1500,1500)) for _ in range(96000))); w.close()"
+          # WICHTIG: mit Sprechererkennung testen (--speaker-detection auto),
+          # damit auch der pyannote-Teil auf echtem Windows geprueft wird
+          $p = Start-Process -FilePath dist/NNNoscribe/NNNoscribe.exe -ArgumentList $wav,$out,'--no-gui','--language','de','--model','precise','--speaker-detection','auto' -PassThru -NoNewWindow -RedirectStandardOutput stdout.txt -RedirectStandardError stderr.txt
+          if (-not $p.WaitForExit(900000)) { $p.Kill(); Get-Content stdout.txt,stderr.txt -ErrorAction SilentlyContinue; throw "Zeitueberschreitung beim Lauftest" }
+          Start-Sleep -Seconds 3   # kurz warten, bis Kindprozesse ihre Datei geschrieben haben
+          Write-Host "--- Ausgabe der App ---"; Get-Content stdout.txt -ErrorAction SilentlyContinue
+          $stdout = (Get-Content stdout.txt -Raw -ErrorAction SilentlyContinue)
+          # Erfolgssignal: die App meldet den Abschluss ODER die Transkriptdatei existiert
+          $success = ($stdout -match 'completed successfully') -or (Test-Path $out)
+          if (-not $success) {
+            Write-Host "--- Fehlerausgabe ---"; Get-Content stderr.txt -ErrorAction SilentlyContinue
+            throw "Modell-Download oder Transkription auf Windows fehlgeschlagen"
+          }
+          Write-Host "OK: Windows-Lauftest bestanden (Modell geladen, Transkript erzeugt)"
+
+      - name: Anleitung + Änderungen beilegen
+        shell: pwsh
+        run: |
+          Copy-Item CHANGES_NN.md dist/NNNoscribe/AENDERUNGEN.md
+          @"
+          NNNoscribe - NN-Edition (Windows)
+          ==================================
+
+          1. Diesen Ordner komplett entpacken (Rechtsklick auf die ZIP -> "Alle
+             extrahieren"). Nicht direkt aus der ZIP starten.
+          2. NNNoscribe.exe starten. Beim ersten Start meldet Windows evtl. den
+             "SmartScreen"-Warnhinweis: auf "Weitere Informationen" klicken,
+             dann "Trotzdem ausfuehren".
+          3. Beim allerersten Transkribieren laedt NNNoscribe einmalig das
+             Sprachmodell (~1,6 GB) automatisch herunter. Danach laeuft alles
+             offline.
+
+          Was diese Version vom Original unterscheidet: siehe AENDERUNGEN.md
+          "@ | Out-File -Encoding utf8 dist/NNNoscribe/INSTALLATION.txt
+
+      - name: In ZIP packen (komplett + nur Editor)
+        shell: pwsh
+        run: |
+          # komplettes Paket (NNNoscribe + Editor)
+          7z a -tzip -mx=5 noScribe-NN-Windows.zip ./dist/NNNoscribe/*
+          # separater, kleiner Download NUR fuer den Editor
+          $editDir = Get-ChildItem -Path dist/NNNoscribe -Recurse -Filter NNNoscribeEdit.exe -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { $_.Directory.FullName }
+          if (-not $editDir) { throw "Editor-Ordner nicht gefunden" }
+          @"
+          NNNoscribeEdit - Editor (Windows)
+          ==================================
+          Nur der Editor zum Nachbearbeiten fertiger Transkripte.
+          Ordner komplett entpacken, dann NNNoscribeEdit.exe starten.
+          "@ | Out-File -Encoding utf8 (Join-Path $editDir "INSTALLATION.txt")
+          7z a -tzip -mx=5 noScribeEdit-NN-Windows.zip "$editDir/*"
+
+      - name: Als Download veröffentlichen
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete windows-latest --yes --cleanup-tag 2>$null
+          gh release create windows-latest noScribe-NN-Windows.zip noScribeEdit-NN-Windows.zip `
+            --title "noScribe NN-Edition für Windows" `
+            --notes "Fertige Windows-Version zum Download.`n`n- **noScribe-NN-Windows.zip**: komplettes Paket (Transkription + Editor). ZIP komplett entpacken, NNNoscribe.exe starten. Beim ersten Transkribieren wird das Sprachmodell (~1,6 GB) einmalig automatisch geladen.`n- **noScribeEdit-NN-Windows.zip**: nur der Editor zum Nachbearbeiten (klein).`n`nDetails in der jeweiligen INSTALLATION.txt."

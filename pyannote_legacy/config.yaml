@@ -1,0 +1,25 @@
+# Legacy diarization pipeline (like noScribe 0.6.x): pyannote segmentation-3.0 +
+# wespeaker embedding with agglomerative clustering.
+# The plda entry only satisfies pyannote 4's loader; it is not used by
+# AgglomerativeClustering.
+dependencies:
+  pyannote.audio: 4.0.0
+
+pipeline:
+  name: pyannote.audio.pipelines.SpeakerDiarization
+  params:
+    clustering: AgglomerativeClustering
+    segmentation: $model/segmentation
+    segmentation_batch_size: 32
+    embedding: $model/embedding
+    embedding_batch_size: 32
+    embedding_exclude_overlap: true
+    plda: $model/plda
+
+params:
+  clustering:
+    method: centroid
+    min_cluster_size: 12
+    threshold: 0.7045654963945799
+  segmentation:
+    min_duration_off: 0.0

@@ -1,0 +1,240 @@
+import importlib.resources as impres
+import logging
+import gc
+import os
+import platform
+import traceback
+from dataclasses import asdict, is_dataclass
+from i18n import t
+
+logger = logging.getLogger(__name__)
+
+
+def whisper_proc_entrypoint(args: dict, q):
+    """
+    Runs in a child process. Streams progress/logs to parent via `q`.
+    Messages put on `q` are dicts with one of the following shapes:
+      {"type": "log", "level": "info"|"warn"|"error"|"debug", "msg": "..."}
+      {"type": "progress", "pct": float, "detail": "..."}   # optional
+      {"type": "result", "ok": True, "segments": [...], "info": {...}}
+      {"type": "result", "ok": False, "error": str, "trace": str}
+    """
+    try:
+        # Import heavy libs only in the child
+        from faster_whisper import WhisperModel
+        from faster_whisper.audio import decode_audio
+        from faster_whisper.vad import VadOptions, get_speech_timestamps
+        import torch
+        import yaml
+        import i18n
+
+        def plog(level, msg):
+            try:
+                q.put({"type": "log", "level": level, "msg": str(msg)})
+            except Exception:
+                pass
+
+        # Initialize python-i18n in child process (PyInstaller uses spawn; no
+        # globals shared).
+        #
+        # TODO: python-i18n is unmaintained for more than five years.
+        #
+        # See the main file for more information on python-i18n and the
+        # approach. Here nothing should actually fail as any possible
+        # exceptions were already handled/checked in the main app.
+        i18n.set("filename_format", "{locale}.{format}")
+        i18n.set("enable_memoization", True)
+        i18n.set("fallback", "en")
+        i18n.set("locale", args.get("locale", "en"))
+
+        with impres.as_file(impres.files("trans")) as mypath:
+            i18n.load_path.append(mypath)
+
+            # Using `t` once here to load the localization files into memory.
+            # As there is no `print`, nothing happens really.
+            t("app_header")
+        
+        # determine device
+        device = args.get("device", "")
+        if device != 'cpu':
+            if platform.system() == "Darwin":  # MAC
+                device = 'auto'
+            elif platform.system() in ('Windows', 'Linux'):
+                try:
+                    device = 'cuda' if torch.cuda.is_available() and torch.cuda.device_count() > 0 else 'cpu'
+                except:
+                    device = 'cpu'
+            else:
+                raise Exception('Platform not supported yet.')
+            
+        # Build model in child using provided options
+        model = WhisperModel(
+            str(args["whisper_model"].path),
+            device=device,
+            compute_type=args.get("compute_type", "float16"),
+            cpu_threads=args.get("cpu_threads", 4),
+            local_files_only=args.get("local_files_only", True),
+        )
+
+        # Define callbacks that forward to parent via queue (not used by faster-whisper directly, but kept for parity)
+        def log_cb(level, msg):
+            plog(level, msg)
+
+        # Prepare audio and VAD
+        audio_path = args.get("audio_path")
+        if not audio_path or not os.path.exists(audio_path):
+            raise FileNotFoundError(f"Audio path does not exist: {audio_path}")
+
+        sampling_rate = model.feature_extractor.sampling_rate
+        audio = decode_audio(audio_path, sampling_rate=sampling_rate)
+        duration = audio.shape[0] / sampling_rate
+        log_cb("info", t('vad'))
+
+        # VAD options
+        vad_threshold = float(args.get("vad_threshold", 0.5))
+        # more generous padding around detected speech avoids clipped word
+        # beginnings/endings at segment boundaries
+        speech_pad_ms = int(args.get("vad_speech_pad_ms", 50))
+        try:
+            vad_parameters = VadOptions(min_silence_duration_ms=500, threshold=vad_threshold, speech_pad_ms=speech_pad_ms)
+        except TypeError:
+            vad_parameters = VadOptions(min_silence_duration_ms=500, onset=vad_threshold, speech_pad_ms=speech_pad_ms)
+
+        # Language handling
+        language_name = args.get("language_name")
+        language_code = args.get("language_code")
+        multilingual = False
+        whisper_lang = None
+        
+        if not model.model.is_multilingual and language_code != 'en':
+            language_name = 'English'
+            language_code = 'en'
+            log_cb("info", t('language_en_only'))
+        
+        if language_name == "Multilingual":
+            multilingual = True
+            whisper_lang = None
+        elif language_name == "Auto":
+            whisper_lang = None
+        else:
+            whisper_lang = language_code
+
+        # Detect language if requested (Auto)
+        if language_name == "Auto":
+            whisper_lang, language_probability, _ = model.detect_language(
+                audio, vad_filter=True, vad_parameters=vad_parameters
+            )
+            log_cb("info", t('language_detect', lang=whisper_lang, prob=f'{language_probability:.2f}'))
+
+        # Build prompt/hotwords if disfluencies suppression is requested
+        prompt = ""
+        if args.get("disfluencies", False):
+            prompt_file = impres.files("prompts") / "prompt.yml"
+        else:
+            prompt_file = impres.files("prompts") / "prompt_nd.yml"
+        try:
+            with prompt_file.open("r", encoding="utf-8") as f:
+                prompt = yaml.safe_load(f).get(whisper_lang, "")
+        except Exception as e:
+            logger.exception(e)
+            log_cb('error', t('err_loading_prompt') + '\n')
+
+        # user-defined vocabulary (names, technical terms) improves recognition
+        # of domain-specific words
+        custom_hotwords = str(args.get("custom_hotwords", "")).strip()
+        if custom_hotwords:
+            prompt = f"{prompt} {custom_hotwords}".strip() if prompt else custom_hotwords
+
+        # Perform transcription (streaming)
+        transcribe_kwargs = dict(
+            language=whisper_lang,
+            multilingual=multilingual,
+            beam_size=args.get("beam_size", 5),
+            word_timestamps=args.get("word_timestamps", True),
+            hotwords=prompt,
+            vad_filter=args.get("vad_filter", True),
+            vad_parameters=vad_parameters,
+            # conditioning on previous text can cause repetition loops
+            # (hallucinations) on long recordings
+            condition_on_previous_text=args.get("condition_on_previous_text", True),
+        )
+        temperature = args.get("temperature")
+        if temperature is not None:
+            # keep the fallback ladder so decoding can recover on hard segments
+            transcribe_kwargs["temperature"] = [float(temperature), 0.2, 0.4, 0.6, 0.8, 1.0]
+        hst = args.get("hallucination_silence_threshold")
+        if hst:
+            # skip silent gaps where whisper tends to hallucinate text
+            # (requires word_timestamps)
+            transcribe_kwargs["hallucination_silence_threshold"] = float(hst)
+        try:
+            segments, info = model.transcribe(audio_path, **transcribe_kwargs)
+        except TypeError:
+            # older faster-whisper without hallucination_silence_threshold
+            transcribe_kwargs.pop("hallucination_silence_threshold", None)
+            segments, info = model.transcribe(audio_path, **transcribe_kwargs)
+        
+        log_cb('info', t('start_transcription') + '\n')
+        
+        # Stream segments to parent as they arrive
+        for s in segments:
+            try:
+                seg_d = {
+                    "start": getattr(s, "start", None),
+                    "end": getattr(s, "end", None),
+                    "text": getattr(s, "text", None),
+                }
+                words = getattr(s, "words", None)
+                if words:
+                    seg_d["words"] = [
+                        {
+                            "word": getattr(w, "word", None),
+                            "start": getattr(w, "start", None),
+                            "end": getattr(w, "end", None),
+                            "prob": getattr(w, "probability", None),
+                        }
+                        for w in words
+                    ]
+                q.put({"type": "segment", "segment": seg_d})
+            except Exception:
+                # Best-effort; continue on serialization issues
+                pass
+
+        # info into dict
+        if is_dataclass(info):
+            info_dict = asdict(info)
+        else:
+            info_dict = {}
+            for k in ("language", "language_probability", "duration", "sample_rate"):
+                if hasattr(info, k):
+                    info_dict[k] = getattr(info, k)
+        # Ensure duration is available
+        info_dict.setdefault("duration", duration)
+
+        try:
+            q.put({"type": "result", "ok": True, "info": info_dict})
+        except Exception:
+            pass
+
+        # Cleanup VRAM (harmless on CPU)
+        try:
+            del model
+        except Exception:
+            pass
+        try:
+            torch.cuda.empty_cache()
+        except Exception:
+            pass
+        gc.collect()
+        plog("debug", "Subprocess finished cleanly.")
+
+    except Exception as e:
+        try:
+            q.put({
+                "type": "result",
+                "ok": False,
+                "error": f"{type(e).__name__}: {e}",
+                "trace": traceback.format_exc(),
+            })
+        except Exception:
+            pass
