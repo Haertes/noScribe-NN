@@ -1,0 +1,12 @@
+<properties>
+    <!-- 0 red, 1 orange, 2 yellow, 3 green, 4 blue, 5 white -->
+    <property id="AccentColor" type="number">0</property>
+    <!-- 0 = local time on the 24h scale, 1 = second time zone -->
+    <property id="GmtMode" type="number">0</property>
+    <!-- UTC offset of the second time zone in hours (e.g. 5.5) -->
+    <property id="GmtOffset" type="float">0.0</property>
+    <!-- 0 Body Battery, 1 Heart rate, 2 Stress, 3 Steps, 4 Calories, 5 Battery -->
+    <property id="LeftField" type="number">0</property>
+    <property id="BottomField" type="number">1</property>
+    <property id="ShowSeconds" type="boolean">true</property>
+</properties>

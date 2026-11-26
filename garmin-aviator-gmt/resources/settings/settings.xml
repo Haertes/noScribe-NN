@@ -1,0 +1,49 @@
+<settings>
+    <setting propertyKey="@Properties.AccentColor" title="@Strings.AccentTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.ColorRed</listEntry>
+            <listEntry value="1">@Strings.ColorOrange</listEntry>
+            <listEntry value="2">@Strings.ColorYellow</listEntry>
+            <listEntry value="3">@Strings.ColorGreen</listEntry>
+            <listEntry value="4">@Strings.ColorBlue</listEntry>
+            <listEntry value="5">@Strings.ColorWhite</listEntry>
+        </settingConfig>
+    </setting>
+
+    <setting propertyKey="@Properties.GmtMode" title="@Strings.GmtModeTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.GmtModeLocal</listEntry>
+            <listEntry value="1">@Strings.GmtModeZone</listEntry>
+        </settingConfig>
+    </setting>
+
+    <setting propertyKey="@Properties.GmtOffset" title="@Strings.GmtOffsetTitle" prompt="@Strings.GmtOffsetPrompt">
+        <settingConfig type="numeric" min="-12" max="14"/>
+    </setting>
+
+    <setting propertyKey="@Properties.LeftField" title="@Strings.LeftFieldTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.FieldBodyBattery</listEntry>
+            <listEntry value="1">@Strings.FieldHeartRate</listEntry>
+            <listEntry value="2">@Strings.FieldStress</listEntry>
+            <listEntry value="3">@Strings.FieldSteps</listEntry>
+            <listEntry value="4">@Strings.FieldCalories</listEntry>
+            <listEntry value="5">@Strings.FieldBattery</listEntry>
+        </settingConfig>
+    </setting>
+
+    <setting propertyKey="@Properties.BottomField" title="@Strings.BottomFieldTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.FieldBodyBattery</listEntry>
+            <listEntry value="1">@Strings.FieldHeartRate</listEntry>
+            <listEntry value="2">@Strings.FieldStress</listEntry>
+            <listEntry value="3">@Strings.FieldSteps</listEntry>
+            <listEntry value="4">@Strings.FieldCalories</listEntry>
+            <listEntry value="5">@Strings.FieldBattery</listEntry>
+        </settingConfig>
+    </setting>
+
+    <setting propertyKey="@Properties.ShowSeconds" title="@Strings.ShowSecondsTitle">
+        <settingConfig type="boolean"/>
+    </setting>
+</settings>

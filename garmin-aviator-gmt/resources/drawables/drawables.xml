@@ -1,0 +1,6 @@
+<drawables>
+    <!-- All dial graphics (indices, numerals, hands, icons) are drawn as
+         vectors in code so they scale to any round display. Only the
+         launcher icon is a bitmap. -->
+    <bitmap id="LauncherIcon" filename="launcher_icon.png"/>
+</drawables>

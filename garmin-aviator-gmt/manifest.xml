@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<!--
+  Aviator GMT - Connect IQ watch face
+  Primary target: Forerunner 170 (390x390, round, AMOLED).
+  Check the exact device id in the SDK Manager (Devices tab); if "fr170"
+  is not offered by your SDK, remove that line or replace it with the id
+  shown there.
+-->
+<iq:manifest version="3" xmlns:iq="http://www.garmin.com/xml/connectiq">
+    <iq:application
+        id="3d819b5f01af4a83a332ccae9df95c67"
+        type="watchface"
+        name="@Strings.AppName"
+        entry="AviatorGmtApp"
+        launcherIcon="@Drawables.LauncherIcon"
+        minApiLevel="3.2.0"
+        version="1.0.0">
+
+        <iq:products>
+            <!-- primary target -->
+            <iq:product id="fr170"/>
+            <!-- other round devices (layout is fully relative) -->
+            <iq:product id="fr165"/>
+            <iq:product id="fr165m"/>
+            <iq:product id="fr265"/>
+            <iq:product id="fr265s"/>
+            <iq:product id="fr965"/>
+            <iq:product id="fr955"/>
+            <iq:product id="venu3"/>
+            <iq:product id="venu3s"/>
+            <iq:product id="fenix7"/>
+            <iq:product id="epix2pro47mm"/>
+        </iq:products>
+
+        <iq:permissions>
+            <!-- Body Battery / Stress history -->
+            <iq:uses-permission id="SensorHistory"/>
+            <!-- max heart rate (HR zones) for the HR gauge -->
+            <iq:uses-permission id="UserProfile"/>
+        </iq:permissions>
+
+        <iq:languages>
+            <iq:language>eng</iq:language>
+            <iq:language>deu</iq:language>
+        </iq:languages>
+
+        <iq:barrels/>
+    </iq:application>
+</iq:manifest>

@@ -1,0 +1,28 @@
+<strings>
+    <string id="AppName">Aviator GMT</string>
+
+    <string id="AccentTitle">Accent color (GMT hand)</string>
+    <string id="ColorRed">Red</string>
+    <string id="ColorOrange">Orange</string>
+    <string id="ColorYellow">Yellow</string>
+    <string id="ColorGreen">Green</string>
+    <string id="ColorBlue">Blue</string>
+    <string id="ColorWhite">White</string>
+
+    <string id="GmtModeTitle">GMT hand shows</string>
+    <string id="GmtModeLocal">Local time (24h)</string>
+    <string id="GmtModeZone">Second time zone</string>
+    <string id="GmtOffsetTitle">Second time zone: UTC offset (hours)</string>
+    <string id="GmtOffsetPrompt">e.g. -5, 0, 1, 5.5</string>
+
+    <string id="LeftFieldTitle">Left sub-dial (9 o'clock)</string>
+    <string id="BottomFieldTitle">Bottom sub-dial (6 o'clock)</string>
+    <string id="FieldBodyBattery">Body Battery</string>
+    <string id="FieldHeartRate">Heart rate</string>
+    <string id="FieldStress">Stress</string>
+    <string id="FieldSteps">Steps</string>
+    <string id="FieldCalories">Calories</string>
+    <string id="FieldBattery">Watch battery</string>
+
+    <string id="ShowSecondsTitle">Seconds hand (active mode)</string>
+</strings>

@@ -1,0 +1,6 @@
+project.manifest = manifest.xml
+
+# Default paths (listed explicitly for clarity).
+# Language-qualified folders such as "resources-deu" are picked up automatically.
+base.sourcePath = source
+base.resourcePath = resources
