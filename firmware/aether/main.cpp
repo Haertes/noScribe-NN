@@ -140,6 +140,7 @@ int main()
     hw.StartAudio(AudioCallback);
 
     float level[2]  = {0.f, 0.f};
+    float lim_hold  = 0.f; // > 0 while the output limiter works (with ~150 ms hold)
     float cpu_peak  = 0.f;
     bool  was_down  = hw.tap.Pressed();
     uint32_t last_ms = System::GetNow();
@@ -164,6 +165,7 @@ int main()
                 const float pk = tele.out_peak[c];
                 level[c]       = pk > level[c] ? pk : level[c] * 0.993f;
             }
+            lim_hold = tele.limiter_gain < 0.944f ? 1.f : lim_hold * 0.985f;
 
             if(diagnostic)
             {
@@ -179,8 +181,10 @@ int main()
                 SetLed(hwmap::kLedModulation, kOff); // step 6
                 const bool rev = g_reverse_latch || hw.Gate();
                 SetLed(hwmap::kLedReverse, rev ? Scale(kMagenta, 0.6f) : kOff);
-                SetLed(hwmap::kLedLevelL, LevelColor(level[0]));
-                SetLed(hwmap::kLedLevelR, LevelColor(level[1]));
+                // Red on both level LEDs while the limiter takes off > 0.5 dB.
+                const bool limiting = lim_hold > 0.1f;
+                SetLed(hwmap::kLedLevelL, limiting ? kRed : LevelColor(level[0]));
+                SetLed(hwmap::kLedLevelR, limiting ? kRed : LevelColor(level[1]));
             }
         }
 

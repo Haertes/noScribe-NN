@@ -588,6 +588,131 @@ void TestPreDelay()
     Check(click < 6.0 && AllFinite(out), msg);
 }
 
+// Tilt: exact bypass at the centre, strong opposite shelves at the ends,
+// loudness roughly kept, no zipper noise on jumps.
+void TestTilt()
+{
+    std::printf("Tilt: wet band levels re. centre (pink noise, size 0.6, decay 0.5, absorb 0.3)\n");
+    auto noise = MakeWhiteNoise(kSr, 6.f, -30.f, 17);
+    {
+        // Pink (-3 dB/octave, Kellet's economy filter) like a music spectrum.
+        float b0 = 0, b1 = 0, b2 = 0;
+        for(auto& v : noise.audio.l)
+        {
+            b0 = 0.99765f * b0 + v * 0.0990460f;
+            b1 = 0.96300f * b1 + v * 0.2965164f;
+            b2 = 0.57000f * b2 + v * 1.0526913f;
+            v  = 0.25f * (b0 + b1 + b2 + v * 0.1848f);
+        }
+        noise.audio.r = noise.audio.l;
+    }
+    auto       run   = [&](float tilt) {
+        aether::Controls c = WetOnly(0.6f, 0.5f, 0.3f);
+        c.tilt             = tilt;
+        auto box           = MakeEngine(kSr);
+        return Run(*box.engine, noise.audio, Frames(6), Static(c), kSr);
+    };
+    const auto centre = run(0.5f);
+    const auto dead   = run(0.51f);
+    bool       same   = true;
+    for(size_t i = 0; i < centre.l.size(); i++)
+        same = same && centre.l[i] == dead.l[i] && centre.r[i] == dead.r[i];
+    Check(same, "centre dead zone (0.5 vs 0.51) is an exact bypass");
+
+    auto band = [&](const StereoBuffer& b, double hz) {
+        const auto f = BandPass(b, kSr, hz);
+        return ToDb(Rms(f.l, Frames(2), Frames(6)) + Rms(f.r, Frames(2), Frames(6)));
+    };
+    auto broad = [&](const StereoBuffer& b) {
+        return ToDb(Rms(b.l, Frames(2), Frames(6)) + Rms(b.r, Frames(2), Frames(6)));
+    };
+    const double c100 = band(centre, 100), c1k = band(centre, 1000), c10k = band(centre, 10000);
+    const double cbb  = broad(centre);
+    bool         ok   = true;
+    for(float t : {0.f, 0.25f, 0.75f, 1.f})
+    {
+        const auto   o   = run(t);
+        const double d100 = band(o, 100) - c100, d1k = band(o, 1000) - c1k, d10k = band(o, 10000) - c10k;
+        const double dbb  = broad(o) - cbb;
+        std::printf("  tilt %.2f: 100 Hz %+5.1f, 1 kHz %+5.1f, 10 kHz %+5.1f, broadband %+4.1f dB\n", t, d100,
+                    d1k, d10k, dbb);
+        if(t == 1.f)
+            ok = ok && d10k - d100 > 22.0;
+        if(t == 0.f)
+            ok = ok && d100 - d10k > 22.0;
+        ok = ok && std::fabs(dbb) < 4.0;
+    }
+    Check(ok, "ends tilt by > 22 dB between 100 Hz and 10 kHz; pink-noise level within +-4 dB");
+
+    const auto sine = MakeSine(kSr, 440.f, 8.f, -24.f);
+    auto       box  = MakeEngine(kSr);
+    const auto out  = Run(*box.engine, sine.audio, Frames(8),
+                          [](double t, aether::Controls& c) {
+                              c      = WetOnly(0.4f, 0.6f, 0.3f);
+                              c.tilt = (static_cast<int>(t / 0.5) % 2) ? 1.f : 0.f;
+                          },
+                          kSr);
+    const double click = std::max(MaxClickScore(out.l, kSr, Frames(0.5), Frames(8)),
+                                  MaxClickScore(out.r, kSr, Frames(0.5), Frames(8)));
+    char msg[96];
+    std::snprintf(msg, sizeof msg, "Tilt jumping 0 <-> 1 every 0.5 s: impulsiveness %.1f (< 6)", click);
+    Check(click < 6.0 && AllFinite(out), msg);
+}
+
+// Output limiter: clean below the threshold, linked, low distortion when it
+// works, never above the ceiling.
+void TestLimiter()
+{
+    std::printf("Output limiter (dry path, Mix 0)\n");
+    auto run = [&](float amp_l, float amp_r) {
+        StereoBuffer in;
+        in.Resize(Frames(2));
+        for(size_t i = 0; i < in.Frames(); i++)
+        {
+            const float s = static_cast<float>(std::sin(2 * 3.14159265358979 * 1000.0 * i / kSr));
+            in.l[i]       = amp_l * s;
+            in.r[i]       = amp_r * s;
+        }
+        aether::Controls c;
+        c.mix    = 0.f;
+        auto box = MakeEngine(kSr);
+        return Run(*box.engine, in, Frames(2), Static(c), kSr);
+    };
+    {
+        const auto   o  = run(0.5f, 0.5f);
+        const double pk = Peak(o.l, Frames(1), Frames(2));
+        char         msg[96];
+        std::snprintf(msg, sizeof msg, "-6 dBFS passes untouched (peak %.4f)", pk);
+        Check(std::fabs(pk - 0.5) < 1e-4, msg);
+    }
+    {
+        const auto o  = run(1.f, 0.1f);
+        const double pk = std::max(Peak(o.l), Peak(o.r));
+        // Harmonic distortion of the steady part: energy at 2..9 kHz harmonics
+        // vs. the fundamental, by correlation with sines.
+        auto amp = [&](double hz) {
+            double sc = 0, ss = 0;
+            for(size_t i = Frames(1); i < Frames(2); i++)
+            {
+                const double ph = 2 * 3.14159265358979 * hz * i / kSr;
+                sc += o.l[i] * std::cos(ph);
+                ss += o.l[i] * std::sin(ph);
+            }
+            return std::sqrt(sc * sc + ss * ss);
+        };
+        double h = 0;
+        for(int k = 2; k <= 9; k++)
+            h += amp(1000.0 * k) * amp(1000.0 * k);
+        const double thd   = ToDb(std::sqrt(h) / amp(1000.0));
+        const double ratio = ToDb(Rms(o.r, Frames(1), Frames(2)) / Rms(o.l, Frames(1), Frames(2)));
+        char         msg[160];
+        std::snprintf(msg, sizeof msg,
+                      "0 dBFS sine: peak %.3f (<= 0.944), THD %.0f dB (< -40), L/R ratio %.2f dB (linked: -20)",
+                      pk, thd, ratio);
+        Check(pk <= 0.9441 && thd < -40.0 && std::fabs(ratio + 20.0) < 0.1, msg);
+    }
+}
+
 // The manual's example settings must land in their T60 ranges (500 Hz).
 void TestPresets()
 {
@@ -625,7 +750,8 @@ const Entry kTests[] = {{"t60", TestT60},           {"hold", TestHold},
                         {"levels", TestLevels},     {"interp", TestInterpolation},
                         {"absorb", TestAbsorbT60},  {"absorbhold", TestAbsorbHold},
                         {"diffusion", TestDiffusion}, {"ringing", TestRinging},
-                        {"predelay", TestPreDelay},
+                        {"predelay", TestPreDelay}, {"tilt", TestTilt},
+                        {"limiter", TestLimiter},
                         {"presets", TestPresets}};
 } // namespace
 

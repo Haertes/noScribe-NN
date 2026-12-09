@@ -239,6 +239,50 @@ inline float LoopAgcThreshold(float wet_norm_gain)
     return t < kLoopMaxRms ? t : kLoopMaxRms;
 }
 
+// ---------------------------------------------------------------- Tilt ----
+// Bipolar, on the wet signal only, last stage before the mix. Centre (with a
+// small dead zone) is an exact bypass; right = brighter (treble up, bass
+// down), left = darker. The two first-order shelves pivot around ~900 Hz.
+// Make-up gain removes most of the level change a pink (music-like) spectrum
+// gets from the shelves (+12.9 dB fully right, +8.1 dB fully left; fitted
+// below), a little less on the dark side where the ear is less sensitive.
+constexpr float kTiltDeadZone  = 0.02f;
+constexpr float kTiltLowHz     = 300.f;
+constexpr float kTiltHighHz    = 2500.f;
+constexpr float kTiltBassDb    = 12.f;  // at the extremes
+constexpr float kTiltTrebleDb  = 18.f;
+constexpr float kTiltCompBright = 0.8f; // share of the pink-noise gain removed
+constexpr float kTiltCompDark   = 0.6f;
+
+// -1 (fully left) .. 0 (centre) .. +1 (fully right).
+inline float TiltAmount(float tilt)
+{
+    const float c = Clamp(tilt, 0.f, 1.f) - 0.5f;
+    const float a = std::fabs(c) - kTiltDeadZone;
+    if(a <= 0.f)
+        return 0.f;
+    const float t = a / (0.5f - kTiltDeadZone);
+    return c < 0.f ? -t : t;
+}
+
+struct TiltGains
+{
+    float low_minus1;
+    float high_minus1;
+    float makeup;
+};
+
+inline TiltGains TiltToGains(float amount)
+{
+    const float bass   = -kTiltBassDb * amount;
+    const float treble = kTiltTrebleDb * amount;
+    const float a      = std::fabs(amount);
+    const float comp   = amount > 0.f ? -kTiltCompBright * (7.6f * a * a + 5.3f * a)
+                                      : -kTiltCompDark * (4.9f * a * a + 3.2f * a);
+    return {std::pow(10.f, bass / 20.f) - 1.f, std::pow(10.f, treble / 20.f) - 1.f,
+            std::pow(10.f, comp / 20.f)};
+}
+
 // ----------------------------------------------------------------- Mix ----
 inline void EqualPowerMix(float mix, float& dry_gain, float& wet_gain)
 {
@@ -248,8 +292,13 @@ inline void EqualPowerMix(float mix, float& dry_gain, float& wet_gain)
 }
 
 // ------------------------------------------------------- Output stage ----
-// Soft ceiling at -0.5 dBFS with the knee starting at -3 dBFS.
-constexpr float kOutCeiling = 0.944f; // -0.5 dBFS
-constexpr float kOutKnee    = 0.708f; // -3 dBFS
+// Stereo-linked limiter from -2 dBFS, then a soft ceiling at -0.5 dBFS whose
+// knee (-1.4 dBFS) sits above the limiter threshold: it only shapes the
+// first millisecond of a sudden peak, steady loud signals stay clean.
+constexpr float kLimThreshold = 0.794f; // -2 dBFS
+constexpr float kLimAttackMs  = 1.f;
+constexpr float kLimReleaseMs = 150.f;
+constexpr float kOutCeiling   = 0.944f; // -0.5 dBFS
+constexpr float kOutKnee      = 0.85f;  // -1.4 dBFS
 } // namespace params
 } // namespace aether

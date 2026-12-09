@@ -95,4 +95,44 @@ class LoopAgc
     float thr2_ = 0.09f;
     float env_  = 0.f;
 };
+// Stereo-linked output limiter: peak envelope (instant attack, exponential
+// release) of max(|L|, |R|), gain = threshold / envelope above the threshold,
+// the gain itself falling within ~1 ms. Linked, so the stereo image never
+// shifts. Overshoots during the attack are caught by the soft ceiling after
+// it.
+class OutputLimiter
+{
+  public:
+    void Init(float sample_rate, float threshold, float attack_ms, float release_ms)
+    {
+        thr_ = threshold;
+        att_ = 1.f - std::exp(-1.f / (0.001f * attack_ms * sample_rate));
+        rel_ = std::exp(-1.f / (0.001f * release_ms * sample_rate));
+    }
+
+    void Reset()
+    {
+        env_  = 0.f;
+        gain_ = 1.f;
+    }
+
+    void Process(float& l, float& r)
+    {
+        const float pk = std::fmax(std::fabs(l), std::fabs(r));
+        env_           = pk > env_ ? pk : env_ * rel_;
+        const float target = env_ > thr_ ? thr_ / env_ : 1.f;
+        gain_              = target < gain_ ? gain_ + att_ * (target - gain_) : target;
+        l *= gain_;
+        r *= gain_;
+    }
+
+    float Gain() const { return gain_; }
+
+  private:
+    float thr_  = 0.79f;
+    float att_  = 0.02f;
+    float rel_  = 0.9998f;
+    float env_  = 0.f;
+    float gain_ = 1.f;
+};
 } // namespace aether

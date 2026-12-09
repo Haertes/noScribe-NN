@@ -3,6 +3,21 @@
 Zu jedem Entwicklungsschritt: welche Dateien anhören und worauf achten.
 Die Dateien erzeugt `build/desktop/aether_render` in `renders/`.
 
+## Schritt 5: Tilt und Ausgangslimiter
+
+Neu: Tilt (nur auf dem Hall, letzte Stufe) und ein Stereo-Limiter am Ausgang
+(ab −2 dBFS, Decke −0,5 dBFS). Die Pegel-LEDs leuchten rot, solange der
+Limiter mehr als 0,5 dB wegnimmt.
+
+| Datei | Worauf achten |
+|---|---|
+| `demos/tilt.wav` | Tilt wandert von der Mitte ganz nach links (dunkel, voll), dann ganz nach rechts (hell, schlank) und zurück. Bleibt die Lautstärke ungefähr gleich? Klingt die helle Seite zischelig oder die dunkle dröhnend? |
+| `heaven/*.wav`, `demos/decay_to_bloom.wav` | Laute Bloom-Flächen laufen jetzt durch den Limiter statt nur durch die weiche Begrenzung: sauberer, kein Kratzen auf Spitzen. |
+| `ambient/drums.wav` | Lauter Hall plus Drums: Pumpt der Limiter hörbar? |
+
+Im Browser-Hörtest: Preset Ambient, Melodie, Tilt ganz nach links und ganz
+nach rechts; die Anzeige „Limiter“ zeigt, wann er eingreift.
+
 ## Schritt 4: Pre-Delay
 
 Neu: Pre-Delay 7–500 ms (12 Uhr ≈ 60 ms) vor dem ganzen Hall; das trockene

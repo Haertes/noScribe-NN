@@ -25,7 +25,7 @@ struct Controls
     float decay    = 0.5f;
     float predelay = 0.f;  // 7..500 ms, exponential
     float absorb   = 0.f;  // 0..0.3 diffusion, 0.3..1 damping
-    float tilt     = 0.5f; // step 5, 0.5 = flat
+    float tilt     = 0.5f; // bipolar, 0.5 = flat
     float depth    = 0.5f; // step 6, 0.5 = no modulation
     int   speed     = 0;   // step 6: 0 slow, 1 medium, 2 fast
     int   character = 0;   // step 8: 0 clean, 1 warm, 2 drive
@@ -37,6 +37,7 @@ struct Telemetry
     float    out_peak[2]  = {0.f, 0.f}; // peak of the last block
     float    loop_rms     = 0.f;        // per-line RMS inside the loop
     float    agc_gain     = 1.f;        // < 1 when the loop AGC is working
+    float    limiter_gain = 1.f;        // < 1 when the output limiter works (block minimum)
     float    t60          = 0.f;        // nominal T60 below the damping corner (s), INFINITY on hold
     float    t60_hf       = 0.f;        // ... above the damping corner
     uint32_t faults       = 0;          // number of NaN/Inf recoveries
@@ -95,9 +96,15 @@ class Engine
     OnePole         decay_smooth_;
     OnePole         mix_smooth_;
     OnePole         absorb_smooth_;
+    OnePole         tilt_smooth_;
     Ramp            dry_ramp_;
     Ramp            wet_ramp_;
     Ramp            er_ramp_;
+    Ramp            tilt_lo_ramp_;
+    Ramp            tilt_hi_ramp_;
+    Ramp            tilt_mk_ramp_;
+    TiltEq          tilt_[2];
+    OutputLimiter   limiter_;
     DcBlocker       in_dc_[2];
     float           mean_len_ = 0.f;
     bool            first_    = true;

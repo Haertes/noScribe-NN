@@ -73,7 +73,8 @@ AV_EXPORT(av_process) void av_process(int frames)
 }
 
 // 0 peak L, 1 peak R, 2 nominal T60 (s, inf on hold), 3 AGC gain,
-// 4 loop RMS, 5 fault count, 6 recovering, 7 nominal T60 above the damping corner
+// 4 loop RMS, 5 fault count, 6 recovering, 7 nominal T60 above the damping corner,
+// 8 output limiter gain
 AV_EXPORT(av_tele) float av_tele(int id)
 {
     const aether::Telemetry& t = g_engine.GetTelemetry();
@@ -87,6 +88,7 @@ AV_EXPORT(av_tele) float av_tele(int id)
         case 5: return static_cast<float>(t.faults);
         case 6: return t.recovering ? 1.f : 0.f;
         case 7: return t.t60_hf;
+        case 8: return t.limiter_gain;
         default: return 0.f;
     }
 }

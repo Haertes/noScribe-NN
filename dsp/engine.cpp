@@ -12,6 +12,7 @@ constexpr float  kInputDcHz    = 4.f;
 constexpr float  kDecaySmoothHz = 10.f;
 constexpr float  kMixSmoothHz   = 20.f;
 constexpr float  kAbsorbSmoothHz = 10.f;
+constexpr float  kTiltSmoothHz   = 15.f;
 constexpr float  kFadeInSec     = 0.05f;
 constexpr size_t kClearChunk    = 8192; // floats per block while recovering
 
@@ -48,6 +49,13 @@ bool Engine::Init(float sample_rate, float* memory, size_t memory_floats)
         dc.Init(kInputDcHz, sample_rate);
         dc.Reset();
     }
+    for(auto& t : tilt_)
+    {
+        t.Init(params::kTiltLowHz, params::kTiltHighHz, sample_rate);
+        t.Reset();
+    }
+    limiter_.Init(sample_rate, params::kLimThreshold, params::kLimAttackMs, params::kLimReleaseMs);
+    limiter_.Reset();
     first_    = true;
     clearing_ = false;
     fade_     = 1.f;
@@ -90,6 +98,11 @@ void Engine::ProcessChunk(const float*    in_l,
         decay_smooth_.Reset(c.decay);
         mix_smooth_.Reset(c.mix);
         absorb_smooth_.Reset(c.absorb);
+        tilt_smooth_.Reset(c.tilt);
+        const auto tg = params::TiltToGains(params::TiltAmount(c.tilt));
+        tilt_lo_ramp_.Reset(tg.low_minus1);
+        tilt_hi_ramp_.Reset(tg.high_minus1);
+        tilt_mk_ramp_.Reset(tg.makeup);
         mean_len_ = size_glide_.Value();
         float dg, wg;
         params::EqualPowerMix(c.mix, dg, wg);
@@ -107,6 +120,7 @@ void Engine::ProcessChunk(const float*    in_l,
     const float mix   = mix_smooth_.Process(c.mix, OnePoleCoeff(kMixSmoothHz, dt));
     const float absorb
         = absorb_smooth_.Process(c.absorb, OnePoleCoeff(kAbsorbSmoothHz, dt));
+    const float tilt = tilt_smooth_.Process(c.tilt, OnePoleCoeff(kTiltSmoothHz, dt));
 
     // Size and Pre-Delay glide: velocity- and acceleration-limited (see
     // param_map.h), so the pitch bends smoothly instead of jumping.
@@ -134,6 +148,13 @@ void Engine::ProcessChunk(const float*    in_l,
     tele_.recovering = clearing_;
 
     dry_ramp_.Start(dry_g, n);
+    {
+        const auto tg = params::TiltToGains(params::TiltAmount(tilt));
+        tilt_lo_ramp_.Start(tg.low_minus1, n);
+        tilt_hi_ramp_.Start(tg.high_minus1, n);
+        tilt_mk_ramp_.Start(tg.makeup, n);
+    }
+    float lim_min = 1.f;
 
     // ---- fault recovery: dry only while the delay memory is cleared ----
     if(clearing_)
@@ -146,6 +167,8 @@ void Engine::ProcessChunk(const float*    in_l,
             predelay_.Reset();
             diffuser_.Reset();
             er_.Reset();
+            for(auto& t : tilt_)
+                t.Reset();
             for(auto& dc : in_dc_)
                 dc.Reset();
             clearing_ = false;
@@ -159,13 +182,20 @@ void Engine::ProcessChunk(const float*    in_l,
             const float dg = dry_ramp_.Next();
             const float xl = IsFinite(in_l[s]) ? in_l[s] : 0.f;
             const float xr = IsFinite(in_r[s]) ? in_r[s] : 0.f;
-            out_l[s]       = OutputStage(dg * xl);
-            out_r[s]       = OutputStage(dg * xr);
-            pk_l           = std::fmax(pk_l, std::fabs(out_l[s]));
-            pk_r           = std::fmax(pk_r, std::fabs(out_r[s]));
+            float l = dg * xl, r = dg * xr;
+            tilt_lo_ramp_.Next();
+            tilt_hi_ramp_.Next();
+            tilt_mk_ramp_.Next();
+            limiter_.Process(l, r);
+            lim_min  = std::fmin(lim_min, limiter_.Gain());
+            out_l[s] = OutputStage(l);
+            out_r[s] = OutputStage(r);
+            pk_l     = std::fmax(pk_l, std::fabs(out_l[s]));
+            pk_r     = std::fmax(pk_r, std::fabs(out_r[s]));
         }
-        tele_.out_peak[0] = pk_l;
-        tele_.out_peak[1] = pk_r;
+        tele_.out_peak[0]  = pk_l;
+        tele_.out_peak[1]  = pk_r;
+        tele_.limiter_gain = lim_min;
         return;
     }
 
@@ -201,8 +231,17 @@ void Engine::ProcessChunk(const float*    in_l,
         const float dg = dry_ramp_.Next();
         const float wg = wet_ramp_.Next();
         const float eg = er_ramp_.Next();
-        const float l  = OutputStage(dg * in_l[s] + wg * wet_l_[s] + eg * er_l_[s]);
-        const float r  = OutputStage(dg * in_r[s] + wg * wet_r_[s] + eg * er_r_[s]);
+        const float tl = tilt_lo_ramp_.Next();
+        const float th = tilt_hi_ramp_.Next();
+        const float tm = tilt_mk_ramp_.Next();
+        const float wl = tm * tilt_[0].Process(wg * wet_l_[s] + eg * er_l_[s], tl, th);
+        const float wr = tm * tilt_[1].Process(wg * wet_r_[s] + eg * er_r_[s], tl, th);
+        float       ml = dg * in_l[s] + wl;
+        float       mr = dg * in_r[s] + wr;
+        limiter_.Process(ml, mr);
+        lim_min       = std::fmin(lim_min, limiter_.Gain());
+        const float l = OutputStage(ml);
+        const float r = OutputStage(mr);
         ok             = ok && IsFinite(l) && IsFinite(r);
         out_l[s]       = l;
         out_r[s]       = r;
@@ -214,12 +253,15 @@ void Engine::ProcessChunk(const float*    in_l,
     {
         // Something went non-finite: output the dry signal for this block,
         // then clear all delay memory over the next blocks and fade back in.
+        limiter_.Reset();
         for(size_t s = 0; s < n; s++)
         {
             const float xl = IsFinite(in_l[s]) ? in_l[s] : 0.f;
             const float xr = IsFinite(in_r[s]) ? in_r[s] : 0.f;
-            out_l[s]       = OutputStage(dry_g * xl);
-            out_r[s]       = OutputStage(dry_g * xr);
+            float l = dry_g * xl, r = dry_g * xr;
+            limiter_.Process(l, r);
+            out_l[s] = OutputStage(l);
+            out_r[s] = OutputStage(r);
         }
         clearing_  = true;
         clear_pos_ = 0;
@@ -239,5 +281,6 @@ void Engine::ProcessChunk(const float*    in_l,
     tele_.out_peak[1] = pk_r;
     tele_.loop_rms    = fdn_.LoopRms();
     tele_.agc_gain    = fdn_.AgcGainMin();
+    tele_.limiter_gain = lim_min;
 }
 } // namespace aether

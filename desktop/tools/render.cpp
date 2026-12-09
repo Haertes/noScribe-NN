@@ -146,6 +146,15 @@ void RenderDemos(const std::string& dir)
         else
             c.predelay = static_cast<float>(0.5 + 0.45 * std::sin(2 * 3.14159265 * 0.7 * (t - 10.0)));
     });
+    // Tilt: centre -> fully dark -> fully bright -> centre on a melody.
+    Render(dir + "/tilt.wav", Repeat(melody, 2.0, 14.0), 17.0, [](double t, aether::Controls& c) {
+        c        = aether::Controls{};
+        c.mix    = 0.5f;
+        c.size   = 0.85f;
+        c.decay  = 0.7f;
+        c.absorb = 0.4f;
+        c.tilt   = static_cast<float>(0.5 - 0.5 * std::sin(2 * 3.14159265 * t / 14.0));
+    });
     // Infinite hold: play into it, then it sustains.
     Render(dir + "/hold.wav", Repeat(melody, 2.0, 4.0), 16.0, [](double, aether::Controls& c) {
         c       = aether::Controls{};

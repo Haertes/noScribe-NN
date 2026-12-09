@@ -93,7 +93,7 @@ footer{color:var(--muted);font-size:14px}
 <header class="band top"><div class="wrap toprow">
   <div>
     <h1>Aether Versio – Hörtest</h1>
-    <p class="lead">Schritt 4 im Browser: Size, Decay, Absorb, Pre-Delay und Mix laufen im echten Hallkern, demselben C++-Code wie in der Firmware, hier als WebAssembly. Kopfhörer empfohlen, Lautstärke erst leise.</p>
+    <p class="lead">Schritt 5 im Browser: Size, Decay, Absorb, Pre-Delay, Tilt und Mix laufen im echten Hallkern, demselben C++-Code wie in der Firmware, hier als WebAssembly. Kopfhörer empfohlen, Lautstärke erst leise.</p>
     <div id="status" role="status">Audio ist aus. Mit „Audio starten“ oder „Abspielen“ geht es los.</div>
   </div>
   <button class="primary" id="start">Audio starten</button>
@@ -156,6 +156,7 @@ footer{color:var(--muted);font-size:14px}
     <div class="lamps">
       <span>Nachhallzeit <b id="t60">–</b></span>
       <span>Loop-AGC <b id="agc">ruhig</b></span>
+      <span>Limiter <b id="lim">ruhig</b></span>
       <span id="faultbox" hidden>NaN-Schutz ausgelöst <b id="faults">0</b>×</span>
     </div>
   </section>
@@ -168,14 +169,16 @@ footer{color:var(--muted);font-size:14px}
     <p><b>Decay</b>: bis etwa 3 Uhr endlicher Nachhall, dann Hold (steht), ganz rechts Bloom: der Hall schwillt zum Drone an und bleibt begrenzt.</p>
     <p><b>Absorb</b>: bis 10 Uhr steigt die Diffusion (der Einsatz wird von körnig zu dicht), danach die Dämpfung: der Hall wird dunkler und kürzer, auch Hold-Flächen dunkeln ab.</p>
     <p><b>Pre-Delay</b>: 7 bis 500 ms vor dem ganzen Hall, das trockene Signal bleibt unverzögert. Schnelles Drehen verbiegt die Tonhöhe wie bei Band, ohne Knacken.</p>
-    <p><b>Mix</b>: equal-power, links trocken.</p>
-    <p>Noch aus: Tilt, Modulation, Reverse, Charakter. Ohne Modulation kann der Hall bei großen Räumen und hoher Diffusion noch etwas „stehend“ klingen.</p>
+    <p><b>Tilt</b>: Klangwaage nur für den Hall, Mitte neutral; rechts heller und schlanker, links dunkler und voller.</p>
+    <p><b>Mix</b>: equal-power, links trocken. Danach ein Stereo-Limiter ab −2 dBFS, der den Ausgang sauber unter −0,5 dBFS hält.</p>
+    <p>Noch aus: Modulation, Reverse, Charakter. Ohne Modulation kann der Hall bei großen Räumen und hoher Diffusion noch etwas „stehend“ klingen.</p>
   </div>
   <div>
     <h2>Probier das</h2>
     <ol>
       <li>Clap oder Impuls, Preset Plate, Absorb ganz links und dann auf 10 Uhr: von einzelnen Echos zu dichtem Rauschen.</li>
       <li>Melodie, Preset Hall, Absorb langsam nach rechts: der Hall wird dunkler und kürzer, ohne zu dröhnen.</li>
+      <li>Melodie, Preset Ambient, Tilt ganz nach links und ganz nach rechts: dunkle Wolke gegen helle Glasfläche, bei etwa gleicher Lautstärke.</li>
       <li>Drums, Preset Room, Pre-Delay langsam hoch: der Hall löst sich vom Schlag; schnell gedreht jault er wie ein Band.</li>
       <li>Akkord, Preset Hall, dann Size langsam drehen: koordinierte Glides.</li>
       <li>Size schnell von rechts nach links: der Hall rauscht nach oben weg, ohne Zirpen.</li>
@@ -194,7 +197,7 @@ footer{color:var(--muted);font-size:14px}
     </ul>
   </div>
 </div></section>
-<footer class="band" style="padding-top:0"><div class="wrap">Aether Versio ist eine eigenständige Firmware für die Versio-Plattform. Stand: Schritt 4 von 9.</div></footer>
+<footer class="band" style="padding-top:0"><div class="wrap">Aether Versio ist eine eigenständige Firmware für die Versio-Plattform. Stand: Schritt 5 von 9.</div></footer>
 
 <script>
 {
@@ -205,7 +208,7 @@ const KNOBS = [
   { id: 'decay', p: 2, name: 'Decay', hw: 'Regen', def: 0.5, on: true, big: true },
   { id: 'predelay', p: 3, name: 'Pre-Delay', hw: 'Speed', def: 0, step: 4, on: true },
   { id: 'absorb', p: 4, name: 'Absorb', hw: 'Dense', def: 0, step: 3, on: true },
-  { id: 'tilt', p: 5, name: 'Tilt', hw: 'Tone', def: 0.5, step: 5, bi: true },
+  { id: 'tilt', p: 5, name: 'Tilt', hw: 'Tone', def: 0.5, step: 5, bi: true, on: true },
   { id: 'depth', p: 6, name: 'Depth', hw: 'Index', def: 0.5, step: 6, bi: true },
 ];
 const PRESETS = [
@@ -239,6 +242,7 @@ function valText(k) {
   if (k.id === 'mix') return Math.round(v * 100) + ' % nass';
   if (k.id === 'size') return (meanMs(v) < 10 ? de(meanMs(v), 1) : Math.round(meanMs(v))) + ' ms · ' + roomWord(v);
   if (k.id === 'decay') return decayText(v, s, byId.absorb.v);
+  if (k.id === 'tilt') { const c = v - 0.5, a = Math.max(0, Math.abs(c) - 0.02) / 0.48; return a === 0 ? 'neutral' : (c < 0 ? 'dunkler ' : 'heller ') + Math.round(a * 100) + ' %'; }
   if (k.id === 'predelay') { const ms = 7 * Math.pow(500 / 7, v); return (ms < 100 ? de(ms, ms < 10 ? 1 : 0) : Math.round(ms)) + ' ms'; }
   if (k.id === 'absorb') {
     if (v <= 0.3) return 'Diffusion\n' + Math.round(v / 0.3 * 100) + ' %';
@@ -440,6 +444,7 @@ function onMessage(e) {
   if (isFinite(d.t60hf) && (!isFinite(d.t60) || d.t60hf < 0.97 * d.t60)) t60 += ' · Höhen ' + sec(d.t60hf);
   $('t60').textContent = t60;
   $('agc').textContent = d.agc < 0.97 ? 'regelt ' + de(20 * Math.log10(d.agc), 1) + ' dB' : 'ruhig';
+  $('lim').textContent = d.lim < 0.97 ? 'regelt ' + de(20 * Math.log10(d.lim), 1) + ' dB' : 'ruhig';
   $('faultbox').hidden = d.faults < 1;
   $('faults').textContent = d.faults;
 }

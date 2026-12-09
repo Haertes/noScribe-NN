@@ -11,6 +11,7 @@ class AetherProcessor extends AudioWorkletProcessor {
     this.peakL = 0;
     this.peakR = 0;
     this.agcMin = 1;
+    this.limMin = 1;
     this.frames = 0;
     this.port.onmessage = (e) => {
       const d = e.data;
@@ -53,6 +54,7 @@ class AetherProcessor extends AudioWorkletProcessor {
       this.peakL = Math.max(this.peakL, this.ex.av_tele(0));
       this.peakR = Math.max(this.peakR, this.ex.av_tele(1));
       this.agcMin = Math.min(this.agcMin, this.ex.av_tele(3));
+      this.limMin = Math.min(this.limMin, this.ex.av_tele(8));
     }
     this.frames += n;
     if (this.frames >= 1536) {
@@ -62,12 +64,14 @@ class AetherProcessor extends AudioWorkletProcessor {
         t60: this.ex.av_tele(2),
         t60hf: this.ex.av_tele(7),
         agc: this.agcMin,
+        lim: this.limMin,
         faults: this.ex.av_tele(5),
         recovering: this.ex.av_tele(6) > 0.5,
       });
       this.frames = 0;
       this.peakL = this.peakR = 0;
       this.agcMin = 1;
+      this.limMin = 1;
     }
     return true;
   }
