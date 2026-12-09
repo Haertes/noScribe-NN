@@ -3,6 +3,63 @@
 Zu jedem Entwicklungsschritt: welche Dateien anhören und worauf achten.
 Die Dateien erzeugt `build/desktop/aether_render` in `renders/`.
 
+## Schritt 8: Charakter (Clean / Warm / Drive)
+
+Neu: der Charakter-Schalter (Panel LIM / DST / SHM). Er bestimmt, wie die
+Schleife laute Signale begrenzt.
+- **Alle Modi:** Unter einer Kniespannung sind die Kennlinien exakt linear.
+  Leise Signale klingen in allen drei Stellungen bitgleich, auch der T60
+  bleibt gleich.
+- **Clean:** Die Schleifen-AGC regelt den Pegel ohne Obertöne. Die
+  Kennlinie (Knie 0,6, Decke 1) fängt nur Spitzen ab.
+- **Warm:** Die Kennlinie ist unsymmetrisch; die negative Seite setzt früher
+  und tiefer ein. Das ergibt vor allem den 2. Oberton und rundere Spitzen.
+  Hörbar wird es bei Hold, Bloom und lauten Signalen.
+- **Drive:** niedrige Knie und Decke (0,12 / 0,5). Die Sättigung bestimmt den
+  Pegel lauter Fahnen und Drones, nicht die AGC, deren Schwelle ×1,6 höher
+  liegt. Klangbild: dichte Obertöne, Knurren, Verdichtung.
+- **Oversampling:** Die Sättigung läuft mit 96 kHz.
+  - Ein eigener polyphaser IIR-Halbband (6 Allpass-Koeffizienten) tastet
+    hoch und wieder herunter: flach bis 20 kHz, Spiegel < −99 dB.
+  - Seine Verzögerung (3,19 Samples) ist in den Leitungslängen ausgeglichen.
+- **Gleichanteil:** Die unsymmetrische Kennlinie erzeugt in jedem Umlauf
+  Gleichspannung. Ein DC-Blocker direkt hinter dem Sättiger entfernt sie,
+  bevor sie in die Leitungen läuft.
+- **Umschalten:** Die Kennlinien werden in 30 ms übergeblendet.
+- **LEDs:** Nach dem Umschalten zeigen die beiden Pegel-LEDs 1,5 s lang den
+  Modus: Clean weiß, Warm bernstein, Drive rot (ruhig, anders als das
+  flackernde Rot des Limiters).
+
+| Datei | Worauf achten |
+|---|---|
+| `demos/character_bloom.wav` | Ein Akkord, Decay ganz rechts (Bloom). Alle 8 s Clean → Warm → Drive → Clean. Gleicher Drone, drei Farben: Wird Warm runder, Drive rauer? Klickt das Umschalten, springt die Lautstärke? |
+| `demos/character_drums.wav` | Heiße Drums (+6 dB) im Room, je zwei Takte Clean, Warm, Drive. Warm ist hier dezent, Drive deutlich: Klingt es nach Bandsättigung oder nach Kaputt? |
+| `heaven/*.wav` | Unverändert Clean; zum Vergleich mit dem Bloom oben. |
+
+Messwerte (Test `character`):
+
+| Messung | Clean | Warm | Drive |
+|---|---|---|---|
+| Obertöne, 220 Hz mit −6 dBFS, Decay 0,6 | −77 dB | −71 dB | −33 dB (h2 −34, h3 −39) |
+| dasselbe auf Hold | −57 dB | −20 dB (h2 −20, h3 −45) | −28 dB |
+| Bloom-Pegel (Größe 0,5) | −13,3 dBFS | −11,4 dBFS | −16,7 dBFS |
+| lauter Burst auf Hold, nach 6 s | −1,0 dB | −1,6 dB | −2,2 dB |
+| Gleichanteil (laut auf Hold / im Bloom) | −88 / −114 dBFS | −90 / −118 dBFS | −97 / −116 dBFS |
+| 120 s Heaven mit Depth 0,9: Pegeländerung | −0,01 dB | −0,02 dB | +0,03 dB |
+
+- **Aliasing:** Sinus mit −1 dBFS bei 5, 10 und 15 kHz, Absorb 0. Mit 2×
+  Oversampling liegen alle nicht-harmonischen Anteile unter −65 dB. Ohne
+  Oversampling wären es bis −12 dB (Drive, 15 kHz).
+- **Grenzfall:** Bei einem Vollaussteuerungs-Sinus über 10 kHz im
+  ungedämpften Drive-Sättiger allein (Messung ohne die Hallschleife) bleiben
+  auch mit 2× Oversampling Faltungsprodukte von −28 bis −50 dB. In der
+  Schleife kommen so hohe Pegel bei so hohen Frequenzen praktisch nicht vor.
+  Falls es am Gerät doch hörbar wird, ist 4× Oversampling für Drive die
+  Reserve.
+- **Umschalten im Hold alle 0,37 s:** Impulsivität 4,7 (Klick > 10).
+- **Rechenlast:** Das Oversampling kostet am Desktop etwa 17 % der
+  Hall-Rechenzeit. Der Wert am Modul folgt aus dem Diagnosemodus.
+
 ## Schritt 7: Reverse
 
 Neu: Reverse.

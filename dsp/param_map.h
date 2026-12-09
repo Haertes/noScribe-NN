@@ -341,6 +341,32 @@ inline float ModRateHz(int speed)
     return kModRateHz[speed < 0 ? 0 : (speed > 2 ? 2 : speed)];
 }
 
+// ----------------------------------------------------------- Character ----
+// Saturation curve of the loop (switch LIM/DST/SHM = Clean/Warm/Drive), see
+// character.h. Values in loop units (saturator ceiling 1.0; the loop AGC
+// holds the per-line RMS at <= 0.3). Each curve: linear up to the knee, then
+// a quadratic knee to the ceiling (positive side, negative side).
+//   Clean: symmetric backstop, the AGC levels the loop without harmonics.
+//   Warm : earlier and asymmetric (negative peaks round off first): even
+//          harmonics on loud tails, held drones and bloom.
+//   Drive: low knees and ceilings: loud tails and drones are shaped by the
+//          saturator; the AGC threshold sits higher so it lets it work.
+struct CharacterCurve
+{
+    float knee_pos, ceil_pos, knee_neg, ceil_neg;
+    float agc_scale; // loop AGC threshold multiplier
+};
+constexpr CharacterCurve kCharacter[3] = {
+    {0.6f, 1.0f, 0.6f, 1.0f, 1.0f},     // Clean
+    {0.35f, 0.85f, 0.22f, 0.6f, 1.0f},  // Warm
+    {0.12f, 0.5f, 0.1f, 0.42f, 1.6f},   // Drive
+};
+
+inline const CharacterCurve& Character(int c)
+{
+    return kCharacter[c < 0 ? 0 : (c > 2 ? 2 : c)];
+}
+
 // ----------------------------------------------------------------- Mix ----
 inline void EqualPowerMix(float mix, float& dry_gain, float& wet_gain)
 {

@@ -89,4 +89,19 @@ RingingStats Ringing(const std::vector<float>& ir, int sample_rate, double lo_hz
 // when modulation moves modes between bins.
 double TailPeakinessDb(const std::vector<float>& x, int sample_rate, size_t from, size_t to,
                        double lo_hz = 200.0, double hi_hz = 8000.0);
+
+// Spectrum of a steady tone (Hann window, 2^17 samples from `from`):
+// RMS level of the fundamental (dBFS) and of its harmonics h2..h5 (dB re. fundamental),
+// all harmonics together, and everything that is neither – aliases,
+// intermodulation, noise (dB re. fundamental). Bins within `tol_hz` of a
+// multiple of `hz` count as harmonic; below 20 Hz is ignored.
+struct ToneSpectrum
+{
+    double fundamental_db;
+    double h[6]; // h[2]..h[5]
+    double harmonics_db;
+    double other_db;
+};
+ToneSpectrum AnalyzeTone(const std::vector<float>& x, int sample_rate, size_t from, double hz,
+                         double tol_hz = 20.0);
 } // namespace harness

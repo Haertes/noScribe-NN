@@ -29,7 +29,7 @@ struct Controls
     float tilt     = 0.5f; // bipolar, 0.5 = flat
     float depth    = 0.5f; // bipolar, 0.5 = no modulation; left sine, right random/shimmer
     int   speed     = 1;   // 0 slow, 1 medium, 2 fast
-    int   character = 0;   // step 8: 0 clean, 1 warm, 2 drive
+    int   character = 0;   // 0 clean, 1 warm, 2 drive (loop saturation)
     bool  reverse   = false; // button latch OR gate: Pre-Delay buffer played backwards
 };
 
@@ -49,6 +49,7 @@ struct Telemetry
     int      mod_speed    = 1;          // 0 slow, 1 medium, 2 fast
     float    reverse      = 0.f;        // 0 forward .. 1 reverse (crossfade position)
     float    reverse_phase = 0.f;       // position in the reverse segment, 0..1
+    int      character    = 0;          // 0 clean, 1 warm, 2 drive
     uint32_t faults       = 0;          // number of NaN/Inf recoveries
     bool     recovering   = false;
 };
@@ -79,6 +80,9 @@ class Engine
 
     // Test hook: choose the delay-line interpolation (see Fdn::Interp).
     void SetInterpolation(Fdn::Interp mode) { fdn_.SetInterpolation(mode); }
+
+    // Test hook: run the loop saturator without oversampling.
+    void SetOversampling(bool on) { fdn_.SetOversampling(on); }
 
     // Test hook: poison the loop to exercise the NaN recovery path.
     void InjectFaultForTest() { inject_fault_ = true; }

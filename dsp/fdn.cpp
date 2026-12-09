@@ -11,7 +11,7 @@ constexpr float kInputGain   = 0.5f;  // full-scale input -> ~0.2 per line
 constexpr float kAgcRms      = 0.3f;  // default per-line RMS where the AGC starts
 constexpr float kAgcAttackMs = 10.f;
 constexpr float kAgcRelMs    = 300.f;
-constexpr float kLoopKnee    = 0.6f;  // saturator is linear below this
+constexpr float kCurveFadeSec = 0.03f; // character switch crossfade
 constexpr float kDcHz        = 1.f; // 250 Hz loses < 0.0001 dB per pass
 // Glide damping: while Size shrinks, every mode in the loop is pushed up in
 // frequency (coordinated Doppler); a per-line lowpass that is only active
@@ -74,7 +74,8 @@ bool Fdn::Init(Arena& arena, float sample_rate)
     }
     if(!shimmer_.Init(arena, sample_rate))
         return false;
-    sr_ = sample_rate;
+    sr_        = sample_rate;
+    curve_inc_ = 1.f / (kCurveFadeSec * sample_rate);
     agc_.Init(sample_rate, kAgcAttackMs, kAgcRelMs, kAgcRms);
     ResetState();
     return true;
@@ -93,6 +94,9 @@ void Fdn::ResetState()
     agc_.Reset();
     shimmer_.Reset();
     shimmer_gain_ = 0.f;
+    for(auto& s : sat_)
+        s.Reset();
+    curve_mix_ = 1.f;
     agc_min_     = 1.f;
     first_block_ = true;
 }
@@ -134,6 +138,8 @@ void Fdn::Process(const float*      in_l,
         damp_coeff_ = coeff_end;
         ap_gain_    = t.ap_gain;
         shimmer_gain_ = t.shimmer;
+        curve_from_ = curve_to_ = t.curve;
+        curve_mix_  = 1.f;
         for(int i = 0; i < kLines; i++)
         {
             g_lo_[i] = lo_end[i];
@@ -148,6 +154,18 @@ void Fdn::Process(const float*      in_l,
     const float ap_step    = (t.ap_gain - ap_gain_) * inv_n;
     const float sh_step    = (t.shimmer - shimmer_gain_) * inv_n;
     const bool  shimmer_on = t.shimmer > 0.f || shimmer_gain_ > 0.f;
+
+    // Character switch: crossfade the saturator curves.
+    if(t.curve.knee_pos != curve_to_.knee_pos || t.curve.ceil_pos != curve_to_.ceil_pos
+       || t.curve.knee_neg != curve_to_.knee_neg || t.curve.ceil_neg != curve_to_.ceil_neg)
+    {
+        curve_from_ = curve_mix_ < 0.5f ? curve_from_ : curve_to_;
+        curve_to_   = t.curve;
+        curve_mix_  = 0.f;
+    }
+    // The 2x oversampler delays the loop by ~3 samples; the lines are read
+    // that much earlier so every loop keeps its length.
+    const float os_delay = oversampling_ ? kOversamplingDelay : 0.f;
 
     // Shrink speed of the longest line, normalised to the slew limit.
     const float shrink  = Clamp(-len_step * kRatios[kLines - 1] / (0.5f), 0.f, 1.f);
@@ -185,14 +203,17 @@ void Fdn::Process(const float*      in_l,
             // floor only guards the interpolator's valid range.
             for(int i = 0; i < kLines; i++)
             {
-                const float di = line_share[i] * len + mod[s][i];
+                const float di = line_share[i] * len + mod[s][i] - os_delay;
                 rd[i]          = di > 3.f ? di : 3.f;
             }
         }
         else
         {
             for(int i = 0; i < kLines; i++)
-                rd[i] = line_share[i] * len;
+            {
+                const float di = line_share[i] * len - os_delay;
+                rd[i]          = di > 3.f ? di : 3.f;
+            }
         }
 
         float y[kLines];
@@ -221,13 +242,23 @@ void Fdn::Process(const float*      in_l,
         agc_min         = agc < agc_min ? agc : agc_min;
 
         float z[kLines];
+        const float cmix = curve_mix_;
+        curve_mix_       = curve_mix_ + curve_inc_ < 1.f ? curve_mix_ + curve_inc_ : 1.f;
         for(int i = 0; i < kLines; i++)
         {
             g_lo[i] += lo_step[i];
             g_hi[i] += hi_step[i];
             glide_lp_[i] += glide_a * (y[i] - glide_lp_[i]);
-            const float d = shelf_[i].Process(dc_[i].Process(glide_lp_[i]), coeff, g_lo[i], g_hi[i]);
-            z[i]          = SoftKnee(d * agc, kLoopKnee);
+            const float u = agc * shelf_[i].Process(glide_lp_[i], coeff, g_lo[i], g_hi[i]);
+            float       v;
+            if(oversampling_)
+                v = sat_[i].Process(u, curve_from_, curve_to_, cmix);
+            else
+                v = Saturate(u, curve_from_) + cmix * (Saturate(u, curve_to_) - Saturate(u, curve_from_));
+            // DC blocker behind the saturator: the asymmetric Warm/Drive
+            // curves create DC on every pass, which must not reach the lines
+            // (and from there the output).
+            z[i] = dc_[i].Process(v);
         }
 
         Hadamard8(z);

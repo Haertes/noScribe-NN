@@ -255,6 +255,29 @@ void RenderDemos(const std::string& dir)
         c.depth  = 1.f;
         c.speed  = 0;
     });
+    // Character on a bloom drone: one chord, Decay fully CW; the mode steps
+    // Clean -> Warm -> Drive every 8 s, then back to Clean.
+    Render(dir + "/character_bloom.wav", chord, 32.0, [](double t, aether::Controls& c) {
+        c           = aether::Controls{};
+        c.mix       = 0.7f;
+        c.size      = 0.7f;
+        c.decay     = 1.f;
+        c.absorb    = 0.45f;
+        c.character = static_cast<int>(t / 8.0) % 3;
+    });
+    // Character on hot drums in a room: Clean, Warm, Drive for two bars each.
+    auto hot = Repeat(drums, 3.75, 22.5);
+    for(auto* ch : {&hot.l, &hot.r})
+        for(auto& v : *ch)
+            v *= 2.f;
+    Render(dir + "/character_drums.wav", hot, 24.0, [](double t, aether::Controls& c) {
+        c           = aether::Controls{};
+        c.mix       = 0.5f;
+        c.size      = 0.55f;
+        c.decay     = 0.8f;
+        c.absorb    = 0.35f;
+        c.character = static_cast<int>(t / 7.5) % 3;
+    });
 }
 } // namespace
 

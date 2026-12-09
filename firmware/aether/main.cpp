@@ -142,6 +142,8 @@ int main()
     float level[2]  = {0.f, 0.f};
     float lim_hold  = 0.f; // > 0 while the output limiter works (with ~150 ms hold)
     float cpu_peak  = 0.f;
+    int   shown_char = -1;  // character mode seen last
+    float char_show  = 0.f; // > 0: the level LEDs show the mode (1 -> 0 in 1.5 s)
     bool  was_down  = hw.tap.Pressed();
     uint32_t last_ms = System::GetNow();
 
@@ -166,6 +168,11 @@ int main()
                 level[c]       = pk > level[c] ? pk : level[c] * 0.993f;
             }
             lim_hold = tele.limiter_gain < 0.944f ? 1.f : lim_hold * 0.985f;
+            if(tele.character != shown_char)
+            {
+                char_show  = shown_char >= 0 ? 1.f : 0.f; // not at power-up
+                shown_char = tele.character;
+            }
 
             if(diagnostic)
             {
@@ -182,10 +189,21 @@ int main()
                        ModulationColor(tele.mod_kind, tele.mod_amount, tele.shimmer, tele.mod_signal,
                                        tele.mod_led, tele.mod_speed == 2));
                 SetLed(hwmap::kLedReverse, ReverseColor(tele.reverse, tele.reverse_phase));
-                // Red on both level LEDs while the limiter takes off > 0.5 dB.
-                const bool limiting = lim_hold > 0.1f;
-                SetLed(hwmap::kLedLevelL, limiting ? kRed : LevelColor(level[0]));
-                SetLed(hwmap::kLedLevelR, limiting ? kRed : LevelColor(level[1]));
+                if(char_show > 0.f)
+                {
+                    // Character switch moved: show the mode, fade out at the end.
+                    const Rgb cc = Scale(CharacterColor(shown_char), Clamp01(3.f * char_show));
+                    SetLed(hwmap::kLedLevelL, cc);
+                    SetLed(hwmap::kLedLevelR, cc);
+                    char_show -= 1.f / 1500.f;
+                }
+                else
+                {
+                    // Red on both level LEDs while the limiter takes off > 0.5 dB.
+                    const bool limiting = lim_hold > 0.1f;
+                    SetLed(hwmap::kLedLevelL, limiting ? kRed : LevelColor(level[0]));
+                    SetLed(hwmap::kLedLevelR, limiting ? kRed : LevelColor(level[1]));
+                }
             }
         }
 

@@ -484,4 +484,51 @@ double TailPeakinessDb(const std::vector<float>& x, int sample_rate, size_t from
     std::sort(ratios.begin(), ratios.end());
     return 10.0 * std::log10(ratios[static_cast<size_t>(0.99 * static_cast<double>(ratios.size() - 1))]);
 }
+ToneSpectrum AnalyzeTone(const std::vector<float>& x, int sample_rate, size_t from, double hz,
+                         double tol_hz)
+{
+    constexpr size_t n   = size_t{1} << 17;
+    const double     kPi = 3.14159265358979323846;
+    ToneSpectrum     r{};
+    if(x.size() < from + n)
+        return r;
+    std::vector<std::complex<double>> buf(n);
+    for(size_t i = 0; i < n; i++)
+    {
+        const double w = 0.5 - 0.5 * std::cos(2.0 * kPi * static_cast<double>(i) / n);
+        buf[i]         = w * x[from + i];
+    }
+    Fft(buf);
+    double       fund = 0.0, harm = 0.0, other = 0.0, h[6] = {};
+    const double nyq  = 0.5 * sample_rate;
+    for(size_t k = 1; k < n / 2; k++)
+    {
+        const double f = static_cast<double>(k) * sample_rate / n;
+        if(f < 20.0)
+            continue;
+        const double p = std::norm(buf[k]);
+        int          m = static_cast<int>(std::lround(f / hz));
+        if(m >= 1 && m * hz < nyq && std::fabs(f - m * hz) < tol_hz)
+        {
+            if(m == 1)
+                fund += p;
+            else
+                harm += p;
+            if(m < 6)
+                h[m] += p;
+        }
+        else
+            other += p;
+    }
+    const auto db = [&](double p) { return p > 0.0 && fund > 0.0 ? 10.0 * std::log10(p / fund) : -300.0; };
+    // Parseval with a Hann window (sum w^2 = 3n/8): one-sided bin power of a
+    // sine with RMS r sums to 3 n^2 r^2 / 16.
+    r.fundamental_db = fund > 0.0 ? 10.0 * std::log10(16.0 * fund / (3.0 * n * static_cast<double>(n))) : -300.0;
+    for(int m = 2; m < 6; m++)
+        r.h[m] = db(h[m]);
+    r.harmonics_db = db(harm);
+    r.other_db     = db(other);
+    return r;
+}
+
 } // namespace harness

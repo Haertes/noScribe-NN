@@ -150,6 +150,9 @@ void Engine::ProcessChunk(const float*    in_l,
     for(int i = 0; i < Fdn::kLines; i++)
         mt.cap[i] = params::kModCapShare * Fdn::kRatios[i] * (1.f - Fdn::kApShare[i]) * mean_len_;
     ft.shimmer = params::kShimmerGain * ma.shimmer;
+    const auto& ch = params::Character(c.character);
+    ft.curve       = {ch.knee_pos, ch.ceil_pos, ch.knee_neg, ch.ceil_neg};
+    tele_.character = c.character < 0 ? 0 : (c.character > 2 ? 2 : c.character);
     tele_.mod_kind   = ma.shimmer > 0.f ? 3 : (ma.random > 0.f ? 2 : (ma.cyclic > 0.f ? 1 : 0));
     tele_.mod_amount = ma.cyclic > ma.random ? ma.cyclic : ma.random;
     tele_.shimmer    = ma.shimmer;
@@ -159,7 +162,7 @@ void Engine::ProcessChunk(const float*    in_l,
     float dry_g, wet_g;
     params::EqualPowerMix(mix, dry_g, wet_g);
     const float norm = params::WetNormGain(rates.lo, mean_len_, sr_);
-    fdn_.SetAgcThreshold(params::LoopAgcThreshold(norm));
+    fdn_.SetAgcThreshold(params::LoopAgcThreshold(norm) * ch.agc_scale);
 
     tele_.t60        = params::T60FromDbPerSample(rates.lo, sr_);
     tele_.t60_hf     = params::T60FromDbPerSample(rates.hi, sr_);

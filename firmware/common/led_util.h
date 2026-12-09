@@ -92,6 +92,19 @@ inline Rgb ReverseColor(float mix, float phase)
     return Scale(kMagenta, m * (0.2f + 0.8f * (1.f - Clamp01(phase))));
 }
 
+// Character mode, shown on the two level LEDs for a moment after the switch
+// moves: Clean white, Warm amber, Drive red (steady, unlike the flickering
+// limiter warning).
+inline Rgb CharacterColor(int character)
+{
+    switch(character)
+    {
+        case 1: return kAmber;
+        case 2: return kRed;
+        default: return Scale(kWhite, 0.8f);
+    }
+}
+
 // Four-LED bar graph for a value 0..1 (e.g. CPU load). LED i covers the range
 // [i/4, (i+1)/4). Colour: green below 50 %, yellow below 75 %, red above.
 inline Rgb BarSegment(float value, int led_index)

@@ -23,6 +23,7 @@
 #include <cstddef>
 
 #include "arena.h"
+#include "character.h"
 #include "delay_line.h"
 #include "filters.h"
 #include "loop_dynamics.h"
@@ -40,6 +41,7 @@ struct FdnTargets
     float damp_hz     = 10000.f;
     float ap_gain     = 0.f;   // in-loop allpass gain (diffusion), 0..<1
     float shimmer     = 0.f;   // shimmer feedback gain, 0 = off
+    SatCurve curve    = {0.6f, 1.f, 0.6f, 1.f}; // loop saturator (character)
 };
 
 class Fdn
@@ -74,6 +76,9 @@ class Fdn
 
     void SetInterpolation(Interp mode) { interp_ = mode; }
 
+    // Test hook: run the saturator at the base rate instead of 2x.
+    void SetOversampling(bool on) { oversampling_ = on; }
+
     // Per-line RMS at which the loop AGC starts to pull the gain back.
     void SetAgcThreshold(float rms) { agc_.SetThreshold(rms); }
 
@@ -105,6 +110,12 @@ class Fdn
     DampingShelf shelf_[kLines];
     LoopAgc      agc_;
     Shimmer      shimmer_;
+    OversampledSaturator sat_[kLines];
+    SatCurve     curve_from_ = {0.6f, 1.f, 0.6f, 1.f};
+    SatCurve     curve_to_   = {0.6f, 1.f, 0.6f, 1.f};
+    float        curve_mix_  = 1.f; // 0 = curve_from_, 1 = curve_to_
+    float        curve_inc_  = 0.f;
+    bool         oversampling_ = true;
     float        g_lo_[kLines]     = {};
     float        g_hi_[kLines]     = {};
     float        glide_lp_[kLines] = {};
