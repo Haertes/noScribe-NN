@@ -12,13 +12,13 @@ constexpr float kAgcRms      = 0.3f;  // default per-line RMS where the AGC star
 constexpr float kAgcAttackMs = 10.f;
 constexpr float kAgcRelMs    = 300.f;
 constexpr float kCurveFadeSec = 0.03f; // character switch crossfade
+constexpr float kMomentSec    = 0.05f; // smoothing of the warmth statistics
 constexpr float kDcHz        = 1.f; // 250 Hz loses < 0.0001 dB per pass
 // Glide damping: while Size shrinks, every mode in the loop is pushed up in
 // frequency (coordinated Doppler); a per-line lowpass that is only active
 // while shrinking absorbs content before it folds back above Nyquist.
 // Coefficient 1.0 = exact bypass (static or growing Size).
 constexpr float kGlideLpMinCoeff = 0.35f; // ~3.4 kHz one-pole at full speed
-constexpr float kInvSqrt8    = 0.35355339f;
 
 // Input injection vectors (unit length, mutually orthogonal; mono input
 // L = R and side signals L = -R still reach every line).
@@ -32,14 +32,21 @@ constexpr float kInR[Fdn::kLines] = {-0.372903f, 0.156624f,  -0.134061f, 0.35648
 constexpr float kApSign[Fdn::kLines] = {1.f, -1.f, 1.f, -1.f, 1.f, -1.f, 1.f, -1.f};
 
 // Output tap sign patterns (orthogonal -> decorrelated, wide stereo tail).
-constexpr float kOutL[Fdn::kLines] = {kInvSqrt8, -kInvSqrt8, kInvSqrt8,  kInvSqrt8,
-                                       -kInvSqrt8, kInvSqrt8, -kInvSqrt8, -kInvSqrt8};
-constexpr float kOutR[Fdn::kLines] = {kInvSqrt8, kInvSqrt8,  -kInvSqrt8, kInvSqrt8,
-                                       kInvSqrt8, -kInvSqrt8, -kInvSqrt8, -kInvSqrt8};
+// Every side hears both halves of the network: the halves exchange only part
+// of their energy per pass, and in bloom one half can hold more energy than
+// the other; hearing both keeps held and blooming drones centred.
+constexpr float kTap = 0.35355339f; // 1 / sqrt(8)
+constexpr float kOutL[Fdn::kLines] = {kTap, -kTap, kTap,  kTap, -kTap, kTap,  -kTap, -kTap};
+constexpr float kOutR[Fdn::kLines] = {kTap, kTap,  -kTap, kTap, kTap,  -kTap, -kTap, -kTap};
 
-inline void Hadamard8(float* x)
+// Feedback matrix times 2: an (unnormalised) Hadamard4 on each half, then a
+// reflection [c s; s -c] between loop j and j + 4. Orthogonal (after the
+// caller's factor 1/2) for c^2 + s^2 = 1; c = s = 1/sqrt(2) is Hadamard8.
+// Between two settings (c, s) is interpolated linearly, so c^2 + s^2 <= 1:
+// passive, never gain.
+inline void MixLoops(float* x, float c, float s)
 {
-    for(int h = 1; h < Fdn::kLines; h <<= 1)
+    for(int h = 1; h < 4; h <<= 1)
     {
         for(int i = 0; i < Fdn::kLines; i += 2 * h)
         {
@@ -51,6 +58,13 @@ inline void Hadamard8(float* x)
                 x[j + h]      = a - b;
             }
         }
+    }
+    for(int j = 0; j < 4; j++)
+    {
+        const float a = x[j];
+        const float b = x[j + 4];
+        x[j]          = c * a + s * b;
+        x[j + 4]      = s * a - c * b;
     }
 }
 } // namespace
@@ -90,6 +104,8 @@ void Fdn::ResetState()
         g_lo_[i]     = 0.f;
         g_hi_[i]     = 0.f;
         glide_lp_[i] = 0.f;
+        m2_[i]       = 0.f;
+        m4_[i]       = 0.f;
     }
     agc_.Reset();
     shimmer_.Reset();
@@ -132,11 +148,16 @@ void Fdn::Process(const float*      in_l,
         hi_end[i]       = std::pow(10.f, t.db_hi * len * 0.05f);
     }
     const float coeff_end = OnePoleTptCoeff(t.damp_hz, sr_);
+    const float cpl       = Clamp(t.coupling, 0.f, 0.5f);
+    const float cpl_c_end = std::sqrt(1.f - cpl);
+    const float cpl_s_end = std::sqrt(cpl);
     if(first_block_)
     {
         mean_len_   = t.mean_length;
         damp_coeff_ = coeff_end;
         ap_gain_    = t.ap_gain;
+        cpl_c_      = cpl_c_end;
+        cpl_s_      = cpl_s_end;
         shimmer_gain_ = t.shimmer;
         curve_from_ = curve_to_ = t.curve;
         curve_mix_  = 1.f;
@@ -152,6 +173,8 @@ void Fdn::Process(const float*      in_l,
     const float len_step   = (t.mean_length - mean_len_) * inv_n;
     const float coeff_step = (coeff_end - damp_coeff_) * inv_n;
     const float ap_step    = (t.ap_gain - ap_gain_) * inv_n;
+    const float cc_step    = (cpl_c_end - cpl_c_) * inv_n;
+    const float cs_step    = (cpl_s_end - cpl_s_) * inv_n;
     const float sh_step    = (t.shimmer - shimmer_gain_) * inv_n;
     const bool  shimmer_on = t.shimmer > 0.f || shimmer_gain_ > 0.f;
 
@@ -163,6 +186,16 @@ void Fdn::Process(const float*      in_l,
         curve_to_   = t.curve;
         curve_mix_  = 0.f;
     }
+    // Warmth polynomial per loop for this block, from the curve where it is
+    // now and the loop's smoothed signal moments.
+    Warmth warmth[kLines];
+    {
+        const SatCurve blk
+            = curve_mix_ < 1.f ? LerpCurve(curve_from_, curve_to_, curve_mix_) : curve_to_;
+        for(int i = 0; i < kLines; i++)
+            warmth[i] = MakeWarmth(blk, m2_[i], m4_[i]);
+    }
+    float s2[kLines] = {}, s4[kLines] = {};
     // The 2x oversampler delays the loop by ~3 samples; the lines are read
     // that much earlier so every loop keeps its length.
     const float os_delay = oversampling_ ? kOversamplingDelay : 0.f;
@@ -186,6 +219,8 @@ void Fdn::Process(const float*      in_l,
     float len     = mean_len_;
     float coeff   = damp_coeff_;
     float ap_gain = ap_gain_;
+    float cpl_c   = cpl_c_;
+    float cpl_s   = cpl_s_;
     float sh_gain = shimmer_gain_;
     float agc_min = 1.f;
 
@@ -194,6 +229,8 @@ void Fdn::Process(const float*      in_l,
         len += len_step;
         coeff += coeff_step;
         ap_gain += ap_step;
+        cpl_c += cc_step;
+        cpl_s += cs_step;
         sh_gain += sh_step;
 
         float rd[kLines];
@@ -253,15 +290,19 @@ void Fdn::Process(const float*      in_l,
             g_lo[i] += lo_step[i];
             g_hi[i] += hi_step[i];
             glide_lp_[i] += glide_a * (y[i] - glide_lp_[i]);
-            const float u = agc * shelf_[i].Process(glide_lp_[i], coeff, g_lo[i], g_hi[i]);
-            const float v = oversampling_ ? sat_[i].Process(u, curve) : Saturate(u, curve);
+            const float u  = agc * shelf_[i].Process(glide_lp_[i], coeff, g_lo[i], g_hi[i]);
+            const float u2 = u * u;
+            s2[i] += u2;
+            s4[i] += u2 * u2;
+            const float v = oversampling_ ? sat_[i].Process(u, curve, warmth[i])
+                                          : Saturate(Warm(u, warmth[i]), curve);
             // DC blocker behind the saturator: the asymmetric Warm/Drive
             // curves create DC on every pass, which must not reach the lines
             // (and from there the output).
             z[i] = dc_[i].Process(v);
         }
 
-        Hadamard8(z);
+        MixLoops(z, cpl_c, cpl_s);
 
         float xl = kInputGain * in_l[s];
         float xr = kInputGain * in_r[s];
@@ -277,7 +318,7 @@ void Fdn::Process(const float*      in_l,
         }
         for(int i = 0; i < kLines; i++)
         {
-            const float v = kInvSqrt8 * z[i] + kInL[i] * xl + kInR[i] * xr;
+            const float v = 0.5f * z[i] + kInL[i] * xl + kInR[i] * xr;
             lines_[i].Write(aps_[i].Process(v, ap_share[i] * len, kApSign[i] * ap_gain));
         }
     }
@@ -285,7 +326,17 @@ void Fdn::Process(const float*      in_l,
     mean_len_   = t.mean_length;
     damp_coeff_ = coeff_end;
     ap_gain_    = t.ap_gain;
+    cpl_c_      = cpl_c_end;
+    cpl_s_      = cpl_s_end;
     shimmer_gain_ = t.shimmer;
+    {
+        const float a = 1.f - std::exp(-static_cast<float>(n) / (kMomentSec * sr_));
+        for(int i = 0; i < kLines; i++)
+        {
+            m2_[i] += a * (s2[i] * inv_n - m2_[i]);
+            m4_[i] += a * (s4[i] * inv_n - m4_[i]);
+        }
+    }
     for(int i = 0; i < kLines; i++)
     {
         g_lo_[i] = lo_end[i];

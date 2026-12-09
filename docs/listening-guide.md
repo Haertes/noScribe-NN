@@ -3,6 +3,79 @@
 Zu jedem Entwicklungsschritt: welche Dateien anhören und worauf achten.
 Die Dateien erzeugt `build/desktop/aether_render` in `renders/`.
 
+## Feedback-Runde 1: Speed-Regler, Mix-Schalter, mehr Charakter
+
+Rückmeldung nach dem ersten Hörtest: klingt gut, hat aber noch nicht ganz
+den Charakter des Vorbilds; Speed soll ein Drehregler sein. Gewünscht:
+mehr Korn und weniger Hi-Fi, wärmer mit mehr Sättigung, größer, länger und
+dunkler. Mehr Bewegung war ausdrücklich nicht gewünscht.
+
+**Bedienung:**
+- **Speed** ist jetzt der Speed-Regler: stufenlos und exponentiell von
+  0,5 bis 256 Hz, wie beim Vorbild. 12 Uhr ≈ 11 Hz. Die alten Stufen
+  liegen bei 7 Uhr (0,5 Hz), 11:15 (7 Hz) und 2:15 (45 Hz).
+- **Mix** wandert auf den Schalter BND / LRP / JMP: 35 % / 65 % / 100 % nass.
+- **Pre-Delay** liegt jetzt auf dem Blend-Regler.
+- **Depth** war schon da: der Index-Regler (bipolar, links Sinus, rechts
+  Zufall und Shimmer).
+
+**Klang:**
+- **Korn:** Die 8 Leitungen bilden zwei Hadamard-Gruppen à 4, die pro
+  Umlauf nur einen Teil ihrer Energie austauschen (6 % bei Absorb links,
+  20 % ab 10 Uhr; die alte Matrix entsprach 50 %). Das Echo wird dadurch
+  langsamer dicht, der Hall flattert und körnt mehr, bleibt aber verlustfrei.
+- **Weniger Hi-Fi:** In der Schleife rechnet jetzt eine 4-Punkt-Hermite-
+  statt einer 6-Punkt-Lagrange-Interpolation. Unter Modulation verliert sie
+  pro Umlauf etwas Höhen.
+- **Wärme:** Jede Leitung hat eine pegelneutrale Polynomkurve
+  (2. und 3. Oberton). Sie wird aus dem laufenden Signalpegel jeder Leitung
+  nachgeführt (Bussgang-Ausgleich), deshalb wird der Hall nicht lauter oder
+  kürzer. Sie färbt auch normale Fahnen, nicht nur laute.
+  Clean heißt jetzt **Sanft**.
+- **Größer und länger:** Size reicht bis 230 statt 150 ms mittlerer
+  Leitungslänge, und Decay dehnt mit wachsender Größe stärker.
+- **Dunkler:** Absorb-Eckfrequenz 7 kHz → 1 kHz (vorher 10 → 1,2 kHz).
+  Auch ganz links klingen die Höhen etwas schneller ab als die Tiefen
+  (T60 der Höhen ≈ 60 %). Der Halleingang ist ab 10 kHz sanft begrenzt.
+
+**Was ich dabei abgewogen habe:**
+- **Hold:** Eine nichtlineare Kurve in einer verlustfreien Schleife lässt
+  über tausende Umläufe einzelne Töne gewinnen; im Test fiel eine
+  Hold-Fläche damit um 9,5 dB. Deshalb blendet die Wärme zum Hold hin aus:
+  bei Sanft ganz (Hold steht wie eingefroren), bei Warm bleiben 30 %, bei
+  Drive 50 %. Warm- und Drive-Holds leben dadurch und verschieben sich
+  langsam (bis etwa 2 dB in 10 s bei kleinen Räumen), das ist gewollt.
+- **Bloom-Balance:** Ohne Modulation kann ein Bloom links und rechts
+  unterschiedlich laut werden (bis etwa 10 dB). Das war schon vorher so
+  und kommt aus der Raumresonanz, die gerade gewinnt; mit etwas Depth
+  gleicht es sich aus. Ich habe es notiert und noch nicht geändert.
+
+**Messwerte:**
+
+| Messung | vorher | jetzt |
+|---|---|---|
+| Nachhall Room / Plate / Hall / Ambient | 1,1 / 2,4 / 3,4 / 7 s | 1,3 / 3,4 / 5,4 / 12 s |
+| Obertöne Sanft / Warm / Drive (220 Hz, −6 dBFS, Decay 0,6) | −77 / −71 / −33 dB | −47 / −33 / −21 dB |
+| dasselbe auf Hold | −57 / −20 / −28 dB | −67 / −21 / −17 dB |
+| Hold-Pegeländerung Sanft in 10 s (Size 9 Uhr / 12 / 4 Uhr) | – | −0,4 / −0,1 / ±0,2 dB |
+| Aliasing mit Oversampling | < −72 dB | < −72 dB |
+| Rechenlast (Schätzung) | 45–65 % | 47–68 % |
+
+Spektraler Schwerpunkt der Vergleichs-Renders (vorher → jetzt): Hall-Drums
+227 → 214 Hz, Ambient-Akkord 626 → 495 Hz, Plate-Melodie 759 → 677 Hz,
+Clap mit Absorb links 1692 → 1623 Hz. Nur der Room-Drums-Render ist heller
+(199 → 236 Hz), weil Size und Mix dort anders wirken.
+
+| Datei | Worauf achten |
+|---|---|
+| `vergleich/*_vorher.wav`, `vergleich/*_neu.wav` | Gleiche Einstellungen vor und nach der Runde: Room- und Hall-Drums, Ambient-Akkord, Plate-Melodie, Clap mit Absorb links (Korn). Ist es wärmer, dunkler, größer? Zu dunkel? Zu körnig? |
+| `demos/mod_speed.wav` | Speed wird in 14 s von 7 Uhr bis 5 Uhr und zurück gedreht, erst mit Sinus, dann mit Zufall. Wo kippt Chorus in Vibrato, wo in raue FM? Knackt etwas? |
+| `ambient/*.wav`, `hall/*.wav` | Länger und dunkler als vorher; passt die Länge zu den Beispiel-Settings des Vorbilds? |
+| `heaven/*.wav` | Bloom mit der neuen Wärme. |
+
+Im Browser-Hörtest: Speed langsam durchdrehen, den Mix-Schalter umlegen,
+Sanft / Warm / Drive im Hold vergleichen.
+
 ## Schritt 9: Feinschliff, Review, Handbuch
 
 - **Handbuch:** in der README, mit Uhrzeit-Stellungen, LEDs,

@@ -9,10 +9,11 @@
 // per sample, so slow and fast speeds bend pitch comparably. A is capped to a
 // share of each loop's delay so tiny rooms stay intact.
 //
-// Speed switches glide the LFO period linearly (the excursion is proportional
-// to the period, so it then changes at a constant, small rate), and depth
-// changes are slew limited in excursion per sample: neither ever produces a
-// pitch swoop larger than the modulation itself.
+// Speed (0.5 .. 256 Hz, from the knob) glides the LFO period at a limited
+// rate (the excursion is proportional to the period, so it then changes at a
+// constant, small rate), and depth changes are slew limited in excursion per
+// sample: neither ever produces a pitch swoop larger than the modulation
+// itself.
 #pragma once
 
 #include <cstddef>
@@ -47,7 +48,8 @@ class Modulator
     bool Process(size_t n, const ModTargets& t, float (*out)[kLines]);
 
     // Telemetry: modulation signal of loop 0 (-1..1) and an LED phase that
-    // runs at the LFO rate, divided down at fast speeds so it stays visible.
+    // runs at the LFO rate, slowed down smoothly at fast rates (at most
+    // ~6 Hz) so it stays visible.
     float Signal0() const { return sig0_; }
     float LedPhase() const { return led_phase_; }
 

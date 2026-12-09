@@ -1,4 +1,4 @@
-// Aether Versio – loop saturation with 2x oversampling (Clean / Warm / Drive).
+// Aether Versio – loop saturation with 2x oversampling (Soft / Warm / Drive).
 //
 // Every loop passes its signal through a bounded saturator once per pass.
 // The saturator runs at twice the sample rate: a polyphase IIR halfband
@@ -8,17 +8,25 @@
 // curve creates above 24 kHz are removed instead of folding back into the
 // audio band, where inside a feedback loop they would recirculate.
 //
-// All curves are exactly linear below a knee (so held drones stay at their
-// level, the loop gain is untouched for normal signals) and approach a
-// ceiling <= 1 with zero slope (C1). The decimating halfband can ring past
-// the ceiling on hard-clipped, very bright input, but never beyond the sum of
-// its impulse responses (kOversampledPeakBound): the loop stays bounded.
-//   Clean: knee 0.6, ceiling 1 – a backstop; the loop AGC does the work.
+// Two stages per (oversampled) sample:
+//  1. Warmth: f(x) = a1 x + c2 x^2 - c3 x^3 - off, always on. a1 = 1 + c3 k
+//     with k = E[x^4] / E[x^2] of this loop's signal, off = c2 E[x^2]: the
+//     part of the polynomial that correlates with x is cancelled, so the loop
+//     gain (decay, held level) stays exactly as set; what remains are
+//     harmonics and intermodulation, rising with the square of the level.
+//     Outside the two turning points the curve stays flat (monotone, C1).
+//  2. A bounded curve, exactly linear below a knee, approaching a ceiling
+//     <= 1 with zero slope (C1).
+// The decimating halfband can ring past the ceiling on hard-clipped, very
+// bright input, but never beyond the sum of its impulse responses
+// (kOversampledPeakBound): the loop stays bounded.
+//   Soft : knee 0.6, ceiling 1 – a backstop; the loop AGC does the work.
 //   Warm : earlier, asymmetric knees – even harmonics, rounder peaks.
 //   Drive: low knees and a low ceiling – the saturator, not the AGC, sets
 //          the level of loud tails and drones: dense harmonics, growl.
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 
 #include "dsp_common.h"
@@ -68,11 +76,13 @@ constexpr float kOversampledPeakBound = 5.93f;
 struct SatCurve
 {
     float knee_pos, ceil_pos, knee_neg, ceil_neg;
+    float c3 = 0.f; // warmth: cubic (> 0 rounds peaks) ...
+    float c2 = 0.f; // ... and quadratic (even harmonics) coefficient
 
     bool operator!=(const SatCurve& o) const
     {
         return knee_pos != o.knee_pos || ceil_pos != o.ceil_pos || knee_neg != o.knee_neg
-               || ceil_neg != o.ceil_neg;
+               || ceil_neg != o.ceil_neg || c3 != o.c3 || c2 != o.c2;
     }
 };
 
@@ -82,7 +92,38 @@ struct SatCurve
 inline SatCurve LerpCurve(const SatCurve& a, const SatCurve& b, float t)
 {
     return {a.knee_pos + t * (b.knee_pos - a.knee_pos), a.ceil_pos + t * (b.ceil_pos - a.ceil_pos),
-            a.knee_neg + t * (b.knee_neg - a.knee_neg), a.ceil_neg + t * (b.ceil_neg - a.ceil_neg)};
+            a.knee_neg + t * (b.knee_neg - a.knee_neg), a.ceil_neg + t * (b.ceil_neg - a.ceil_neg),
+            a.c3 + t * (b.c3 - a.c3),                   a.c2 + t * (b.c2 - a.c2)};
+}
+
+// Warmth polynomial of one loop for one block (see above).
+struct Warmth
+{
+    float a1 = 1.f, c2 = 0.f, c3 = 0.f, off = 0.f;
+    float lo = -1e30f, hi = 1e30f; // turning points (the curve is flat outside)
+};
+
+// Builds the polynomial from the curve's coefficients and the loop's signal
+// moments m2 = E[x^2], m4 = E[x^4].
+inline Warmth MakeWarmth(const SatCurve& c, float m2, float m4)
+{
+    Warmth w;
+    const float k = m2 > 1e-12f ? m4 / m2 : 0.f;
+    w.c3          = c.c3 > 1e-6f ? c.c3 : 1e-6f;
+    w.c2          = c.c2;
+    w.a1          = 1.f + w.c3 * k;
+    w.off         = c.c2 * m2;
+    // f'(x) = a1 + 2 c2 x - 3 c3 x^2 = 0
+    const float d = std::sqrt(w.c2 * w.c2 + 3.f * w.c3 * w.a1);
+    w.lo          = (w.c2 - d) / (3.f * w.c3);
+    w.hi          = (w.c2 + d) / (3.f * w.c3);
+    return w;
+}
+
+inline float Warm(float x, const Warmth& w)
+{
+    x = x < w.lo ? w.lo : (x > w.hi ? w.hi : x);
+    return x * (w.a1 + x * (w.c2 - w.c3 * x)) - w.off;
 }
 
 inline float Saturate(float x, const SatCurve& c)
@@ -105,11 +146,11 @@ class OversampledSaturator
         odd1_ = 0.f;
     }
 
-    float Process(float x, const SatCurve& c)
+    float Process(float x, const SatCurve& c, const Warmth& w)
     {
         // Interpolate: y[2n] = A0(x), y[2n+1] = A1(x).
-        const float se = Saturate(up0_.Process(x, kHalfbandA0), c);
-        const float so = Saturate(up1_.Process(x, kHalfbandA1), c);
+        const float se = Saturate(Warm(up0_.Process(x, kHalfbandA0), w), c);
+        const float so = Saturate(Warm(up1_.Process(x, kHalfbandA1), w), c);
         // Decimate: y[n] = (A0(u[2n]) + A1(u[2n-1])) / 2.
         const float y = 0.5f * (dn0_.Process(se, kHalfbandA0) + dn1_.Process(odd1_, kHalfbandA1));
         odd1_         = so;

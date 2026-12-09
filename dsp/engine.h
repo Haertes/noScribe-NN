@@ -28,7 +28,7 @@ struct Controls
     float absorb   = 0.f;  // 0..0.3 diffusion, 0.3..1 damping
     float tilt     = 0.5f; // bipolar, 0.5 = flat
     float depth    = 0.5f; // bipolar, 0.5 = no modulation; left sine, right random/shimmer
-    int   speed     = 1;   // 0 slow, 1 medium, 2 fast
+    float speed    = 0.5f; // modulation rate, 0.5..256 Hz exponential (12:00 = ~11 Hz)
     int   character = 0;   // 0 clean, 1 warm, 2 drive (loop saturation)
     bool  reverse   = false; // button latch OR gate: Pre-Delay buffer played backwards
 };
@@ -45,8 +45,8 @@ struct Telemetry
     float    mod_amount   = 0.f;        // 0..1 (cyclic or random amount)
     float    shimmer      = 0.f;        // 0..1
     float    mod_signal   = 0.f;        // LFO / random signal of loop 0, -1..1
-    float    mod_led      = 0.f;        // LED phase 0..1 (divided down at fast speed)
-    int      mod_speed    = 1;          // 0 slow, 1 medium, 2 fast
+    float    mod_led      = 0.f;        // LED phase 0..1 (slowed down at fast rates)
+    float    mod_rate_hz  = 11.f;       // modulation rate
     float    reverse      = 0.f;        // 0 forward .. 1 reverse (crossfade position)
     float    reverse_phase = 0.f;       // position in the reverse segment, 0..1
     int      character    = 0;          // 0 clean, 1 warm, 2 drive
@@ -112,6 +112,7 @@ class Engine
     OnePole         absorb_smooth_;
     OnePole         tilt_smooth_;
     OnePole         depth_smooth_;
+    OnePole         speed_smooth_;
     Ramp            dry_ramp_;
     Ramp            wet_ramp_;
     Ramp            er_ramp_;
@@ -121,6 +122,8 @@ class Engine
     TiltEq          tilt_[2];
     OutputLimiter   limiter_;
     DcBlocker       in_dc_[2];
+    float           in_lp_[2]   = {0.f, 0.f}; // input bandwidth (one pole)
+    float           in_lp_coeff_ = 1.f;
     float           mean_len_ = 0.f;
     bool            first_    = true;
 

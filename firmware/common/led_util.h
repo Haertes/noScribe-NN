@@ -58,12 +58,13 @@ inline Rgb LevelColor(float peak)
 
 // Modulation LED: colour by kind (sine LFOs blue, random motion amber,
 // blending to white as the shimmer comes in), brightness by depth and by the
-// modulation itself. `led_phase` already runs slower at fast speed; the
+// modulation itself. `led_phase` already runs slower at fast rates; the
 // random motion is shown directly unless it is too fast to see.
 //   kind: 0 off, 1 sine, 2 random, 3 random + shimmer
 inline Rgb ModulationColor(int kind, float amount, float shimmer, float signal, float led_phase,
-                           bool fast)
+                           float rate_hz)
 {
+    const bool fast = rate_hz > 4.f;
     if(kind == 0)
         return kOff;
     const float depth = 0.3f + 0.7f * std::sqrt(Clamp01(amount));

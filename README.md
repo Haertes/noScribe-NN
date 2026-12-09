@@ -15,7 +15,10 @@ ohne Modi.
 >   Schalterrichtung, LED-Reihenfolge und Gate-Polarität kommen aus dem
 >   Hardware-Test (`docs/hwtest.md`) und stehen bis dahin vorläufig in
 >   `firmware/common/hw_map.h`;
-> - der Feinschliff nach Hörtests.
+> - der Feinschliff nach Hörtests. Die erste Hörrunde ist eingearbeitet:
+>   Speed ist jetzt ein Drehregler, Mix ein Schalter, und der Klang ist
+>   körniger, wärmer, größer, länger und dunkler (siehe
+>   [docs/listening-guide.md](docs/listening-guide.md), „Feedback-Runde 1“).
 
 ## Inspiration
 
@@ -39,22 +42,22 @@ Weg).
 
 | Panel (Desmodus-Beschriftung) | Aether Versio |
 |---|---|
-| Blend | **Mix** |
+| Blend | **Pre-Delay** (mit Reverse: Stücklänge) |
 | Regen | **Decay** |
 | Size | **Size** |
 | Dense | **Absorb** |
 | Tone | **Tilt** (bipolar) |
 | Index | **Depth** (bipolar) |
-| Speed | **Pre-Delay** (mit Reverse: Stücklänge) |
-| Schalter LIM / DST / SHM | **Charakter**: Clean / Warm / Drive |
-| Schalter BND / LRP / JMP | **Modulation**: langsam / mittel / schnell |
+| Speed | **Speed** (Tempo der Modulation, 0,5–256 Hz) |
+| Schalter LIM / DST / SHM | **Charakter**: Sanft / Warm / Drive |
+| Schalter BND / LRP / JMP | **Mix**: 35 % / 65 % / 100 % nass |
 | FSU-Taster / FSU-Gate | **Reverse** |
 
 ### Regler
 
 **Size: Raumgröße.**
 - Die mittlere Länge der 8 Verzögerungsleitungen läuft exponentiell von
-  1,5 ms („Sarg“) bis 150 ms („Himmel“); 12 Uhr = 15 ms.
+  1,5 ms („Sarg“) bis 230 ms („Himmel“); 12 Uhr ≈ 19 ms.
 - Alle Leitungen, Diffusoren und frühen Reflexionen skalieren gemeinsam.
   Langsames Drehen lässt deshalb alle Tonhöhen zusammen gleiten:
   koordinierter Doppler, wie bei einem Bandecho.
@@ -65,7 +68,8 @@ Weg).
 **Decay: Nachhallzeit.**
 - **Bis knapp 4 Uhr:** endlicher Hall. Ungefähre Werte bei Size 12–3 Uhr
   und Absorb links (größere Räume klingen länger):
-  10 Uhr ≈ 0,8–1,3 s, 12 Uhr ≈ 1,3–2,3 s, 2 Uhr ≈ 3,5–6 s.
+  10 Uhr ≈ 1,0–2,1 s, 12 Uhr ≈ 1,8–3,8 s, 2 Uhr ≈ 4,7–10 s,
+  3 Uhr ≈ 14–29 s.
 - **Knapp 4 Uhr bis gut 4 Uhr:** **Hold**. Die Schleife verliert nichts
   mehr, der Hall steht unendlich, und neues Material schichtet sich darüber.
 - **Darüber bis Rechtsanschlag:** **Bloom**. Die Schleife verstärkt (bis
@@ -79,11 +83,18 @@ Weg).
   Echos; bei 10 Uhr ist der Einsatz dicht und weich. Es gibt keine
   Dämpfung.
 - **10 bis 5 Uhr:** Die Dämpfung steigt. Die Höhen klingen schneller ab
-  (Eckfrequenz 10 kHz → 1,2 kHz), und der ganze Hall wird bis zu einem
+  (Eckfrequenz 7 kHz → 1 kHz), und der ganze Hall wird bis zu einem
   Viertel kürzer.
-- **Auch Hold und Bloom** dunkeln mit Dämpfung über die Zeit ab.
+- **Schon ganz links** ist der Hall nicht ganz hell: Die Höhen klingen
+  etwas schneller ab als die Tiefen, und der Eingang des Halls ist ab
+  10 kHz sanft begrenzt. Das trockene Signal bleibt unberührt.
+- **Auch Hold und Bloom** dunkeln über die Zeit ab: mit Dämpfung deutlich,
+  ganz links nur ganz leicht.
+- **Korn:** Je weiter Absorb nach rechts geht (bis 10 Uhr), desto mehr
+  tauschen die beiden Hälften des Netzwerks Energie aus. Links klingt der
+  Hall körniger und flatternder, ab 10 Uhr dichter und glatter.
 
-**Pre-Delay: Abstand zwischen Signal und Hall.**
+**Pre-Delay (Blend-Regler): Abstand zwischen Signal und Hall.**
 - Exponentiell von 7 bis 500 ms; 12 Uhr ≈ 60 ms.
 - Schnelles Drehen verbiegt die Tonhöhe des Halls wie bei einem Band. Das
   trockene Signal bleibt unverzögert.
@@ -95,11 +106,6 @@ Weg).
 - **Nach rechts:** heller und schlanker.
 - Eine grobe Lautheitskorrektur hält die Lautstärke ungefähr gleich.
 
-**Mix: trocken / nass, equal-power.**
-- 7 Uhr ist rein trocken, 5 Uhr rein nass.
-- Dahinter sitzt ein Stereo-Limiter ab −2 dBFS. Er hält den Ausgang unter
-  −0,5 dBFS, auch bei Bloom und Drive.
-
 **Depth: Modulation der Leitungslängen, bipolar.**
 - **12 Uhr ± ein Hauch:** aus.
 - **Nach links:** zyklisch. Jede der 8 Leitungen hat einen eigenen, leicht
@@ -110,24 +116,53 @@ Weg).
   der Rückkopplung. Bis zum Rechtsanschlag wächst er zu einer steigenden
   Kaskade aus Oktaven.
 
+**Speed: Tempo der Depth-Modulation.**
+- Exponentiell von 0,5 Hz (7 Uhr) bis 256 Hz (5 Uhr):
+
+  | Uhr | 7 | 9 | 10 | 11:15 | 12 | 1 | 2:15 | 3 | 4 | 5 |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | Hz | 0,5 | 1,7 | 3,3 | 7 | 11 | 21 | 45 | 74 | 137 | 256 |
+
+- Die Tonhöhenschwankung bleibt über den ganzen Weg ungefähr gleich groß.
+  Langsam klingt es schwebend, um 12 Uhr chorusartig, ab etwa 2 Uhr
+  glättend und schimmernd. Ganz rechts wird die Modulation zu FM: Der Hall
+  bekommt Seitenbänder und klingt rau.
+- Drehen und CV gleiten, es gibt keine Sprünge. Per CV lässt sich das
+  Tempo also auch fahren (Hüllkurve, LFO).
+- Bei Depth 12 Uhr hat Speed keine Wirkung.
+
 ### Schalter und Taster
 
-**Modulation (BND / LRP / JMP):** Tempo der Depth-Modulation.
-- langsam 0,5 Hz, mittel 7 Hz, schnell 45 Hz.
-- Die Tonhöhenschwankung ist in allen drei Stellungen gleich groß. Schnell
-  wirkt deshalb glättend und schimmernd, langsam schwebend.
-- Umschalten gleitet, es springt nicht.
+**Mix (BND / LRP / JMP):** Anteil des Halls, equal-power.
+- **35 %:** Hall hinter dem Signal, für Drums, Insert-Einsatz.
+- **65 %:** Hall vorne, das Signal ist noch klar zu hören.
+- **100 %:** nur Hall, für einen Mixer-Send oder für Reverse-Effekte.
+- Umschalten blendet über, es knackt nicht.
+- Dahinter sitzt ein Stereo-Limiter ab −2 dBFS. Er hält den Ausgang unter
+  −0,5 dBFS, auch bei Bloom und Drive.
+- Die Schalterrichtung (welche Stellung oben ist) ist noch vorläufig und
+  wird im Hardware-Test bestätigt.
 
 **Charakter (LIM / DST / SHM):** Wie die Schleife laute Signale begrenzt.
-- **Leise Signale** klingen in allen Stellungen identisch.
-- **Clean:** Eine obertonfreie Regelung hält den Pegel. Für saubere Räume und
-  klare Drones.
-- **Warm:** weiche, unsymmetrische Sättigung, vor allem der 2. Oberton.
-  Hörbar bei Hold, Bloom und lauten Fahnen.
-- **Drive:** kräftige Sättigung. Laute Fahnen und Drones knurren und
-  verdichten sich.
-- **Technik:** Die Sättigung rechnet mit doppelter Abtastrate, damit hohe
-  Töne nicht in die Schleife zurückfalten. Umschalten gleitet in 30 ms.
+- **Grundprinzip:** In jeder Leitung sitzt eine pegelneutrale Wärmekurve
+  (2. und 3. Oberton). Sie färbt schon normale Fahnen leicht, ohne sie
+  lauter oder leiser zu machen. Dahinter begrenzt ein Sättiger laute
+  Signale.
+- **Sanft:** sehr wenig Färbung (Obertöne um −47 dB), eine obertonfreie
+  Regelung hält den Pegel. Hold bleibt sauber und steht wie eingefroren.
+  Für klare Räume und reine Drones.
+- **Warm:** deutlich mehr Wärme, vor allem der 2. Oberton (um −33 dB bei
+  normalem Hall). Im Hold bleibt ein Teil davon erhalten: Die Fläche lebt
+  und verschiebt sich langsam. Für Pads und Dub.
+- **Drive:** kräftige Sättigung, Obertöne um −21 dB. Laute Fahnen und
+  Drones knurren und verdichten sich.
+- **Hold und Wärme:** Je näher Decay am Hold steht, desto weniger
+  Wärmekurve wirkt. Sonst würde sie über tausende Umläufe einzelne Töne
+  bevorzugen und die Fläche zerfiele. Bei Sanft verschwindet sie im Hold
+  ganz, bei Warm bleiben 30 %, bei Drive 50 %.
+- **Technik:** Wärmekurve und Sättigung rechnen mit doppelter Abtastrate,
+  damit hohe Töne nicht in die Schleife zurückfalten. Umschalten gleitet in
+  30 ms.
 
 **Reverse (FSU-Taster / FSU-Gate):** Der Taster schaltet um und rastet. Das
 Gate schaltet zusätzlich ein, solange es high ist.
@@ -136,16 +171,16 @@ Gate schaltet zusätzlich ein, solange es high ist.
   12 Uhr ≈ 145 ms).
 - Eine neue Stücklänge wird erst am Ende des laufenden Stücks übernommen.
   Ein- und Ausschalten blendet über.
-- **Mix ganz auf, Size und Decay ganz zu:** nur das umgedrehte Signal.
+- **Mix auf 100 %, Size und Decay ganz zu:** nur das umgedrehte Signal.
 - **Size und Decay auf:** rückwärts in einen Hall.
 
 ### LEDs
 
 | LED | Anzeige |
 |---|---|
-| 1 | **Modulation**: blau = Sinus, bernstein = Zufall, mit Shimmer Richtung weiß. Die Helligkeit folgt der Modulation; bei „schnell“ mit 1/16 des Tempos, damit man es sieht. Aus bei Depth 12 Uhr. |
+| 1 | **Modulation**: blau = Sinus, bernstein = Zufall, mit Shimmer Richtung weiß. Die Helligkeit folgt der Modulation; hohe Tempi werden auf höchstens 6 Hz gebremst, damit man es sieht. Aus bei Depth 12 Uhr. |
 | 2 | **Reverse**: magenta, fällt über jedes Stück sägezahnförmig ab (zeigt die Stücklänge). |
-| 3, 4 | **Ausgangspegel** links/rechts: grün → gelb → orange; **flackerndes Rot** = Limiter arbeitet. Nach dem Umlegen des Charakter-Schalters zeigen beide 1,5 s ruhig den Modus: weiß = Clean, bernstein = Warm, rot = Drive. |
+| 3, 4 | **Ausgangspegel** links/rechts: grün → gelb → orange; **flackerndes Rot** = Limiter arbeitet. Nach dem Umlegen des Charakter-Schalters zeigen beide 1,5 s ruhig den Modus: weiß = Sanft, bernstein = Warm, rot = Drive. |
 | alle | **Start:** violett / blau / violett / blau (0,8 s). **Alle rot:** Schutzschaltung hat ungültige Werte erkannt und setzt den Hall zurück (das trockene Signal läuft weiter). |
 
 **Diagnosemodus:** Den Taster beim Einschalten gedrückt halten. Die vier
@@ -166,46 +201,52 @@ der Überlast.
 Aus den Settings des Vorbilds übertragen. Die Werte in Klammern sind die
 Nachhallzeiten, die in den automatischen Tests gemessen wurden.
 
-| Setting | Size | Decay | Absorb | Pre-Delay | Depth | Sonstiges |
-|---|---|---|---|---|---|---|
-| Coffin (0,2 s) | 7 | 9 | 9 | 7 | 12 | |
-| Room (1,1 s) | 12 | 12 | 2 | 12 | 12 | |
-| Plate (2,4 s) | 1 | 1 | 10 | 7 | 12 | |
-| Hall (3,4 s) | 3 | 1 | 11 | 11 | 1 | Modulation mittel |
-| Ambient (7 s) | 4 | 2 | 11 | 11 | 2:30 | mittel oder schnell |
-| Shimmer | 4 | 2 | 11 | 11 | 5 | |
-| Reverse | 7 | 7 | 7 | 4 | 12 | Mix 5 Uhr, Reverse an |
-| Heaven | 5 | 5 | 7 | 5 | 12 | endloser Bloom |
+| Setting | Size | Decay | Absorb | Pre-Delay | Depth | Speed | Mix | Sonstiges |
+|---|---|---|---|---|---|---|---|---|
+| Coffin (0,2 s) | 7 | 9 | 9 | 7 | 12 | 7 | 35 % | |
+| Room (1,3 s) | 12 | 12 | 2 | 12 | 12 | 7 | 35 % | |
+| Plate (3,4 s) | 1 | 1 | 10 | 7 | 12 | 7 | 35 % | |
+| Hall (5,4 s) | 3 | 1 | 11 | 11 | 1 | 11:15 | 65 % | |
+| Ambient (12 s) | 4 | 2 | 11 | 11 | 2:30 | 11:15 oder 2:15 | 65 % | |
+| Shimmer | 4 | 2 | 11 | 11 | 5 | 11:15 | 65 % | |
+| Reverse | 7 | 7 | 7 | 4 | 12 | 7 | 100 % | Reverse an |
+| Heaven | 5 | 5 | 7 | 5 | 12 | 7 | 65 % | endloser Bloom |
 
 ### Patch-Ideen: Techno
 
-| Name | Size | Decay | Absorb | Pre-Delay | Tilt | Depth | Mix | Schalter | Idee |
-|---|---|---|---|---|---|---|---|---|---|
-| Kick-Room | 11:30 | 11:30 | 2:30 | 12:30 | 1:30 | 12 | 10 | mittel, Clean | Kurzer, dunkler Raum, der hinter dem Schlag einsetzt; Tilt rechts hält den Bass sauber. |
-| Metall-Kiste | 7:45 | 1:15 | 7 | 7 | 12:30 | 12 | 10:30 | mittel, Drive | Winziger, ungedämpfter Raum: ein knurrender Resonator. Size stimmt ihn, perfekt für Claps und Hats. |
-| Dub-Platte | 1 | 2:45 | 12:30 | 2 | 11 | 1:15 | 11:30 | langsam, Warm | Dunkle, lange Fahne mit leichtem Driften, für Snare-Throws. |
-| Hold-Pad | 3:30 | 4 | 1 | 10 | 1 | 10:30 | 11:30 | langsam, Clean | Einen Akkord-Stab spielen, dann Ruhe: Er steht als Fläche unter dem Track. Decay zurück auf 2 Uhr lässt ihn ausklingen. |
-| Reverse-Throw | 12:30 | 1 | 11 | 1:15 | 12:30 | 12 | 12:30 | mittel | Gate vom Sequencer auf den FSU-Gate-Eingang, nur auf dem letzten Schlag vor dem Break: rückwärts angesaugte Hits (Stücke ≈ 200 ms). |
+| Name | Size | Decay | Absorb | Pre-Delay | Tilt | Depth | Speed | Mix | Charakter | Idee |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Kick-Room | 11:30 | 11:30 | 2:30 | 12:30 | 1:30 | 12 | 11:15 | 35 % | Sanft | Kurzer, dunkler Raum, der hinter dem Schlag einsetzt; Tilt rechts hält den Bass sauber. |
+| Metall-Kiste | 7:45 | 1:15 | 7 | 7 | 12:30 | 12 | 11:15 | 35 % | Drive | Winziger, ungedämpfter Raum: ein knurrender Resonator. Size stimmt ihn, perfekt für Claps und Hats. |
+| Dub-Platte | 1 | 2:45 | 12:30 | 2 | 11 | 1:15 | 8:30 | 35 % | Warm | Dunkle, lange Fahne mit leichtem Driften, für Snare-Throws. |
+| Hold-Pad | 3:30 | 4 | 1 | 10 | 1 | 10:30 | 9:30 | 35 % | Sanft | Einen Akkord-Stab spielen, dann Ruhe: Er steht als Fläche unter dem Track. Decay zurück auf 2 Uhr lässt ihn ausklingen. |
+| Reverse-Throw | 12:30 | 1 | 11 | 1:15 | 12:30 | 12 | 11:15 | 65 % | | Gate vom Sequencer auf den FSU-Gate-Eingang, nur auf dem letzten Schlag vor dem Break: rückwärts angesaugte Hits (Stücke ≈ 200 ms). |
 
 Weitere Tricks:
 - **Size per LFO:** sanfte Bandleier. Per Hüllkurve gibt es Doppler-Swooshes.
 - **Decay per CV in den Bloom:** für Fills und Breaks.
-- **Mix per Hüllkurve:** Der Hall öffnet sich nur zwischen den Kicks.
+- **Speed per Hüllkurve** (Depth etwa 2 Uhr): Jeder Schlag lässt den Hall
+  kurz aufrauen und beruhigt ihn dann wieder.
+- **Pre-Delay per Hüllkurve:** Der Hall springt mit einem Tonhöhen-Swoosh
+  nach hinten.
 
 ### Patch-Ideen: Ambient
 
-| Name | Size | Decay | Absorb | Pre-Delay | Tilt | Depth | Mix | Schalter | Idee |
-|---|---|---|---|---|---|---|---|---|---|
-| Endlosfläche | 4 | 4 | 12 | 11 | 12 | 2:45 | 1 | langsam, Clean | Hold mit atmender Zufallsbewegung: Töne schichten sich zu einer Wolke. |
-| Shimmer-Wolke | 4:15 | 3:30 | 11 | 11:30 | 12:30 | 5 | 1 | langsam | Steigende Oktaven über einem großen Raum. |
-| Chorus-Hall | 3 | 2:15 | 11:30 | 10:30 | 12 | 9 | 12 | langsam | Breiter, schwebender Hall für Pads und Gitarren. |
-| Reverse-Swells | 3 | 2 | 10:30 | 2:30 | 12 | 2 | 2 | mittel, Reverse an | Jeder Ton schwillt rückwärts an (Stücke ≈ 270 ms) und mündet in einen Hall. |
-| Warmer Bloom | 2:30 | 5 | 12:30 | 9:30 | 11:30 | 10 | 1:30 | langsam, Warm | Ein Akkord genügt: Er blüht zu einem warmen Drone auf. Size langsam drehen für Glides, Absorb färbt ihn. |
+| Name | Size | Decay | Absorb | Pre-Delay | Tilt | Depth | Speed | Mix | Charakter | Idee |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Endlosfläche | 4 | 4 | 12 | 11 | 12 | 2:45 | 9 | 65 % | Sanft | Hold mit atmender Zufallsbewegung: Töne schichten sich zu einer Wolke. |
+| Shimmer-Wolke | 4:15 | 3:30 | 11 | 11:30 | 12:30 | 5 | 10 | 65 % | Sanft | Steigende Oktaven über einem großen Raum. |
+| Chorus-Hall | 3 | 2:15 | 11:30 | 10:30 | 12 | 9 | 8:15 | 65 % | Sanft | Breiter, schwebender Hall für Pads und Gitarren. |
+| Reverse-Swells | 3 | 2 | 10:30 | 2:30 | 12 | 2 | 11:15 | 65 % | Sanft, Reverse an | Jeder Ton schwillt rückwärts an (Stücke ≈ 270 ms) und mündet in einen Hall. |
+| Warmer Bloom | 2:30 | 5 | 12:30 | 9:30 | 11:30 | 10 | 8 | 65 % | Warm | Ein Akkord genügt: Er blüht zu einem warmen Drone auf. Size langsam drehen für Glides, Absorb färbt ihn. |
 
 Weitere Tricks:
-- **Hold als Looper:** Decay in den Hold, einspielen, Mix nach links, um
-  darüber trocken zu spielen; Decay zurück, um die Fläche ausklingen zu
+- **Hold als Looper:** Decay in den Hold, einspielen, dann aufhören: Die
+  Fläche steht. Mit Mix auf 35 % lässt sich darüber spielen (neue Töne
+  schichten sich dazu); Decay zurück, um die Fläche ausklingen zu
   lassen.
+- **Speed langsam durchdrehen** (Depth links): Der Chorus wird vom
+  Schweben über ein Vibrato zu einem glatten Schimmern.
 - **Absorb im Hold langsam nach rechts:** Die Fläche dunkelt ab, ohne
   leiser zu werden.
 - **Drive im Bloom mit Size auf 9–10 Uhr:** ein rauer, tonaler Drone.
@@ -214,14 +255,15 @@ Weitere Tricks:
 
 | | |
 |---|---|
-| Algorithmus | Feedback-Delay-Netzwerk mit 8 Leitungen, Hadamard-Matrix, Allpass-Diffusion in jeder Leitung, Eingangsdiffusor, 12 frühe Reflexionen |
+| Algorithmus | Feedback-Delay-Netzwerk mit 8 Leitungen in zwei gekoppelten Hadamard-Gruppen (Kopplung mit Absorb), Allpass-Diffusion in jeder Leitung, Eingangsdiffusor, 12 frühe Reflexionen |
 | Abtastrate, Format | 48 kHz, 32-Bit-Gleitkomma, Stereo |
-| Interpolation | 6-Punkt-Lagrange in der Schleife (wenig Höhenverlust unter Modulation) |
-| Sättigung | 2× Oversampling (eigener IIR-Halbband, Spiegel < −99 dB) |
+| Interpolation | 4-Punkt-Hermite in der Schleife (unter Modulation leicht weicher als Lagrange, gewollt) |
+| Sättigung | Wärmekurve und Sättiger mit 2× Oversampling (eigener IIR-Halbband, Spiegel < −99 dB) |
+| Nachhall | 0,15 s bis unendlich; Hold bei Decay ≈ 4 Uhr, Bloom darüber |
 | Latenz trocken | keine zusätzliche (Codec-Latenz der Hardware) |
 | Steuerrate | 1 kHz (Blöcke à 48 Samples), Werte pro Sample interpoliert |
-| Speicher | 1,8 MB im SDRAM, ~101 KB Flash (von 128 KB) |
-| Prozessorlast | geschätzt 45–65 % bei 480 MHz, siehe unten |
+| Speicher | 1,9 MB im SDRAM, ~105 KB Flash (von 128 KB) |
+| Prozessorlast | geschätzt 47–68 % bei 480 MHz, siehe unten |
 | Sicherheit | NaN/Inf-Erkennung pro Block mit Neustart des Halls, Denormal-Schutz, DC-Blocker in Ein- und Rückkopplungsweg, Stereo-Limiter |
 
 Die Prozessorlast ist eine Schätzung: Die Befehle pro Sample wurden auf dem

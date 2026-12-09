@@ -41,7 +41,7 @@ AV_EXPORT(av_out_l) float* av_out_l() { return g_out_l; }
 AV_EXPORT(av_out_r) float* av_out_r() { return g_out_r; }
 
 // 0 mix, 1 size, 2 decay, 3 predelay, 4 absorb, 5 tilt, 6 depth,
-// 7 speed (0..2), 8 character (0..2), 9 reverse (0/1)
+// 7 speed (0..1, knob), 8 character (0..2), 9 reverse (0/1)
 AV_EXPORT(av_set) void av_set(int id, float v)
 {
     switch(id)
@@ -53,7 +53,7 @@ AV_EXPORT(av_set) void av_set(int id, float v)
         case 4: g_controls.absorb = v; break;
         case 5: g_controls.tilt = v; break;
         case 6: g_controls.depth = v; break;
-        case 7: g_controls.speed = static_cast<int>(v); break;
+        case 7: g_controls.speed = v; break;
         case 8: g_controls.character = static_cast<int>(v); break;
         case 9: g_controls.reverse = v > 0.5f; break;
         default: break;

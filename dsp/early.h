@@ -45,7 +45,7 @@ class EarlyReflections
 {
   public:
     static constexpr int    kTaps = 6;
-    static constexpr size_t kSize = 4096; // longest tap ~3550 samples
+    static constexpr size_t kSize = 8192; // longest tap ~5450 samples
 
     static constexpr size_t MemoryFloats() { return 2 * (kSize + 8); }
 

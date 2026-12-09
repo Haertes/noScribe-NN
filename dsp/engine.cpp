@@ -14,6 +14,7 @@ constexpr float  kMixSmoothHz   = 20.f;
 constexpr float  kAbsorbSmoothHz = 10.f;
 constexpr float  kTiltSmoothHz   = 15.f;
 constexpr float  kDepthSmoothHz  = 10.f;
+constexpr float  kSpeedSmoothHz  = 5.f;
 constexpr float  kFadeInSec     = 0.05f;
 constexpr size_t kClearChunk    = 8192; // floats per block while recovering
 
@@ -56,6 +57,8 @@ bool Engine::Init(float sample_rate, float* memory, size_t memory_floats)
         t.Reset();
     }
     mod_.Init(sample_rate);
+    in_lp_coeff_ = OnePoleTptCoeff(params::kInputBandwidthHz, sample_rate);
+    in_lp_[0] = in_lp_[1] = 0.f;
     limiter_.Init(sample_rate, params::kLimThreshold, params::kLimAttackMs, params::kLimReleaseMs);
     limiter_.Reset();
     first_    = true;
@@ -102,6 +105,7 @@ void Engine::ProcessChunk(const float*    in_l,
         absorb_smooth_.Reset(c.absorb);
         tilt_smooth_.Reset(c.tilt);
         depth_smooth_.Reset(c.depth);
+        speed_smooth_.Reset(c.speed);
         const auto tg = params::TiltToGains(params::TiltAmount(c.tilt));
         tilt_lo_ramp_.Reset(tg.low_minus1);
         tilt_hi_ramp_.Reset(tg.high_minus1);
@@ -125,6 +129,7 @@ void Engine::ProcessChunk(const float*    in_l,
         = absorb_smooth_.Process(c.absorb, OnePoleCoeff(kAbsorbSmoothHz, dt));
     const float tilt = tilt_smooth_.Process(c.tilt, OnePoleCoeff(kTiltSmoothHz, dt));
     const float depth = depth_smooth_.Process(c.depth, OnePoleCoeff(kDepthSmoothHz, dt));
+    const float speed = speed_smooth_.Process(c.speed, OnePoleCoeff(kSpeedSmoothHz, dt));
 
     // Size and Pre-Delay glide: velocity- and acceleration-limited (see
     // param_map.h), so the pitch bends smoothly instead of jumping.
@@ -140,23 +145,27 @@ void Engine::ProcessChunk(const float*    in_l,
     ft.db_hi       = rates.hi;
     ft.damp_hz     = params::DampCornerHz(damping);
     ft.ap_gain     = params::kLoopApGainMax * diffusion;
+    ft.coupling    = params::Coupling(diffusion);
 
     // Modulation: pitch deviations from Depth, excursions capped per loop.
     const auto ma = params::DepthToAmounts(depth);
     ModTargets mt;
     mt.cyclic_pd = params::kModPdCyclic * ma.cyclic;
     mt.random_pd = params::kModPdRandom * ma.random;
-    mt.rate_hz   = params::ModRateHz(c.speed);
+    mt.rate_hz   = params::ModRateHz(speed);
     for(int i = 0; i < Fdn::kLines; i++)
         mt.cap[i] = params::kModCapShare * Fdn::kRatios[i] * (1.f - Fdn::kApShare[i]) * mean_len_;
     ft.shimmer = params::kShimmerGain * ma.shimmer;
     const auto& ch = params::Character(c.character);
-    ft.curve       = {ch.knee_pos, ch.ceil_pos, ch.knee_neg, ch.ceil_neg};
+    {
+        const float w = 1.f - (1.f - ch.hold_warmth) * params::HoldWeight(decay);
+        ft.curve      = {ch.knee_pos, ch.ceil_pos, ch.knee_neg, ch.ceil_neg, w * ch.c3, w * ch.c2};
+    }
     tele_.character = c.character < 0 ? 0 : (c.character > 2 ? 2 : c.character);
     tele_.mod_kind   = ma.shimmer > 0.f ? 3 : (ma.random > 0.f ? 2 : (ma.cyclic > 0.f ? 1 : 0));
     tele_.mod_amount = ma.cyclic > ma.random ? ma.cyclic : ma.random;
     tele_.shimmer    = ma.shimmer;
-    tele_.mod_speed  = c.speed;
+    tele_.mod_rate_hz = mt.rate_hz;
     fdn_.SetLoopHighpass(params::LoopHighpassHz(decay));
 
     float dry_g, wet_g;
@@ -193,6 +202,7 @@ void Engine::ProcessChunk(const float*    in_l,
                 t.Reset();
             for(auto& dc : in_dc_)
                 dc.Reset();
+            in_lp_[0] = in_lp_[1] = 0.f;
             clearing_ = false;
             fade_     = 0.f;
             wet_ramp_.Reset(0.f);
@@ -230,8 +240,15 @@ void Engine::ProcessChunk(const float*    in_l,
     // ---- audio path ----
     for(size_t s = 0; s < n; s++)
     {
-        fdn_in_l_[s] = in_dc_[0].Process(in_l[s]);
-        fdn_in_r_[s] = in_dc_[1].Process(in_r[s]);
+        // DC blocker, then the input bandwidth (zero-delay one pole).
+        const float xl = in_dc_[0].Process(in_l[s]);
+        const float xr = in_dc_[1].Process(in_r[s]);
+        const float vl = (xl - in_lp_[0]) * in_lp_coeff_;
+        const float vr = (xr - in_lp_[1]) * in_lp_coeff_;
+        fdn_in_l_[s]   = vl + in_lp_[0];
+        fdn_in_r_[s]   = vr + in_lp_[1];
+        in_lp_[0]      = fdn_in_l_[s] + vl;
+        in_lp_[1]      = fdn_in_r_[s] + vr;
     }
     if(inject_fault_)
     {

@@ -14,11 +14,12 @@ namespace aether
 namespace params
 {
 // ---------------------------------------------------------------- Size ----
-// Mean FDN line length, exponential over a 1:100 range: ~1.5 ms ("coffin",
-// a few cubic feet) to ~150 ms ("heavens"). Every line, allpass and tap scales
-// with this one value, so turning Size glides all pitches together.
+// Mean FDN line length, exponential over a 1:150 range: ~1.5 ms ("coffin",
+// a few cubic feet) to ~230 ms ("heavens", echoes spaced like a cathedral's).
+// Every line, allpass and tap scales with this one value, so turning Size
+// glides all pitches together.
 constexpr float kSizeMinMs = 1.5f;
-constexpr float kSizeMaxMs = 150.f;
+constexpr float kSizeMaxMs = 230.f;
 constexpr float kSizeRef   = 0.5f; // size at which Decay has its nominal T60
 
 inline float SizeToMeanLength(float size, float sample_rate)
@@ -78,11 +79,11 @@ inline float ReverseSamples(float predelay, float sample_rate)
 constexpr float kPlateauStart = 0.88f; // loop gain exactly 1.0 from here ...
 constexpr float kPlateauEnd   = 0.94f; // ... to here (hold / infinite)
 constexpr float kBloomGain    = 1.2f;  // loop gain per mean pass at fully CW
-constexpr float kRateSlow     = 133.f;
+constexpr float kRateSlow     = 100.f;
 constexpr float kRateSlowExp  = 1.3f;
 constexpr float kRateFast     = 1500.f;
 constexpr float kRateFastExp  = 16.f;
-constexpr float kSizeBeta     = 0.4f;
+constexpr float kSizeBeta     = 0.5f;
 
 // Decay rate at the reference size in dB/s (> 0), 0 on plateau and above.
 inline float DecayRateRef(float decay)
@@ -147,15 +148,20 @@ inline float NominalT60(float decay, float mean_length, float sample_rate)
 //                        and the low-frequency T60 itself shortens.
 // The HF decay also gets an absolute floor rate, so even held or blooming
 // drones darken when Absorb is up.
+// Even fully left the tail is not hi-fi: above ~7 kHz it decays faster
+// (kDampHfRatioBase) and held drones lose their top slowly (kDampHfFloorBase),
+// which also keeps the harmonics of the loop saturation from piling up.
 constexpr float kDiffusionEnd    = 0.3f;   // 10:00 on the knob
 constexpr float kLoopApGainMax   = 0.5f;   // in-loop allpass at full diffusion (higher
                                            // gains make narrow bands ring, see fdn.h)
 constexpr float kInputApGainMax  = 0.7f;   // input diffuser at full diffusion
-constexpr float kDampCornerMaxHz = 10000.f;
-constexpr float kDampCornerMinHz = 1200.f;
-constexpr float kDampHfRatioMin  = 0.08f;  // T60_hf / T60_lf at full Absorb
+constexpr float kDampCornerMaxHz = 7000.f;
+constexpr float kDampCornerMinHz = 1000.f;
+constexpr float kDampHfRatioBase = 0.6f;   // T60_hf / T60_lf with no damping
+constexpr float kDampHfRatioMin  = 0.07f;  // T60_hf / T60_lf at full Absorb
 constexpr float kDampLfFactorMin = 0.75f;  // T60_lf multiplier at full Absorb (the
                                            // shelf's gentle slope shortens lows further)
+constexpr float kDampHfFloorBase = 0.5f;   // dB/s extra HF decay with no damping
 constexpr float kDampHfFloorRate = 24.f;   // dB/s extra HF decay at full Absorb
 constexpr float kErHfRatioExp    = 0.5f;   // early reflections are damped more gently
 
@@ -164,6 +170,24 @@ inline float Diffusion(float absorb)
 {
     return Clamp(absorb / kDiffusionEnd, 0.f, 1.f);
 }
+
+// Grain: the 8 loops form two networks of 4 that exchange only part of their
+// energy per pass (a rotation between the halves instead of the last
+// Hadamard stage). Fewer, more audible echoes build up per pass than in a
+// fully mixed 8-line network: grainier and more "room-like", less glassy.
+// The exchanged share rises with diffusion (Absorb 0 .. 10:00); 0.5 would be
+// the fully mixed network.
+constexpr float kCouplingMin = 0.06f; // energy share exchanged per pass, Absorb 0
+constexpr float kCouplingMax = 0.2f;  // ... from full diffusion on
+
+inline float Coupling(float diffusion)
+{
+    return kCouplingMin + (kCouplingMax - kCouplingMin) * Clamp(diffusion, 0.f, 1.f);
+}
+
+// Bandwidth of the reverb input (one pole): the tail is fed a slightly
+// rounded signal, like a vintage digital reverb. The dry path is untouched.
+constexpr float kInputBandwidthHz = 10000.f;
 
 // Damping amount 0..1.
 inline float Damping(float absorb)
@@ -178,7 +202,7 @@ inline float DampCornerHz(float damping)
 
 inline float DampHfRatio(float damping)
 {
-    return std::pow(kDampHfRatioMin, damping);
+    return kDampHfRatioBase * std::pow(kDampHfRatioMin / kDampHfRatioBase, damping);
 }
 
 inline float DampLfFactor(float damping)
@@ -206,7 +230,7 @@ inline LoopDecay LoopDecayRates(float decay, float absorb, float mean_length, fl
         lo /= DampLfFactor(u);
         hi = lo / DampHfRatio(u);
     }
-    hi -= kDampHfFloorRate * u * u / sample_rate;
+    hi -= (kDampHfFloorBase + (kDampHfFloorRate - kDampHfFloorBase) * u * u) / sample_rate;
     return {lo, hi};
 }
 
@@ -265,7 +289,7 @@ constexpr float kTiltHighHz    = 2500.f;
 constexpr float kTiltBassDb    = 12.f;  // at the extremes
 constexpr float kTiltTrebleDb  = 18.f;
 constexpr float kTiltCompBright = 0.8f; // share of the pink-noise gain removed
-constexpr float kTiltCompDark   = 0.6f;
+constexpr float kTiltCompDark   = 0.72f;
 
 // -1 (fully left) .. 0 (centre) .. +1 (fully right).
 inline float TiltAmount(float tilt)
@@ -304,7 +328,7 @@ inline TiltGains TiltToGains(float amount)
 //          (knob ~0.91 .. 1).
 // The modulation amounts follow a square law (fine control near the centre);
 // the shimmer rises linearly so its short zone is evenly playable. The depth is a
-// peak pitch deviation, so the three speeds bend pitch comparably; the
+// peak pitch deviation, so all speeds bend pitch comparably; the
 // excursion in samples is PD * sr / (2 pi f) and capped at kModCapShare of
 // each loop's delay.
 constexpr float kModDeadZone   = 0.03f;
@@ -313,8 +337,11 @@ constexpr float kModPdRandom   = 0.016f; // +-27 cents peak at kShimmerStart
 constexpr float kShimmerStart  = 0.8f;   // share of the right travel
 constexpr float kShimmerGain   = 0.32f;  // shimmer feedback into the loop at fully CW
 constexpr float kModCapShare   = 0.3f;
-// Speed switch: slow / medium / fast.
-constexpr float kModRateHz[3] = {0.5f, 7.f, 45.f};
+// Speed knob: exponential 0.5 .. 256 Hz (9 octaves; 12:00 = ~11 Hz,
+// 10:00 = ~3.3 Hz, 2:00 = ~39 Hz). Fast rates smooth the tail, slow ones
+// let it drift and chorus.
+constexpr float kModRateMinHz = 0.5f;
+constexpr float kModRateMaxHz = 256.f;
 
 struct ModAmounts
 {
@@ -336,31 +363,58 @@ inline ModAmounts DepthToAmounts(float depth)
     return {0.f, r * r, sh};
 }
 
-inline float ModRateHz(int speed)
+inline float ModRateHz(float speed)
 {
-    return kModRateHz[speed < 0 ? 0 : (speed > 2 ? 2 : speed)];
+    return kModRateMinHz * std::pow(kModRateMaxHz / kModRateMinHz, Clamp(speed, 0.f, 1.f));
+}
+
+// Knob position for a rate (inverse of ModRateHz), for presets and docs.
+inline float SpeedForRate(float hz)
+{
+    return Clamp(std::log(hz / kModRateMinHz) / std::log(kModRateMaxHz / kModRateMinHz), 0.f, 1.f);
 }
 
 // ----------------------------------------------------------- Character ----
-// Saturation curve of the loop (switch LIM/DST/SHM = Clean/Warm/Drive), see
+// Saturation of the loop (switch LIM/DST/SHM = Soft/Warm/Drive), see
 // character.h. Values in loop units (saturator ceiling 1.0; the loop AGC
-// holds the per-line RMS at <= 0.3). Each curve: linear up to the knee, then
-// a quadratic knee to the ceiling (positive side, negative side).
-//   Clean: symmetric backstop, the AGC levels the loop without harmonics.
-//   Warm : earlier and asymmetric (negative peaks round off first): even
+// holds the per-line RMS at <= 0.3).
+// Every pass first goes through a level-neutral polynomial (cubic c3: odd
+// harmonics, rounder peaks; quadratic c2: even harmonics), always on, like
+// the inspiration's polynomial saturator before its matrix. Its linear part
+// is compensated from the signal statistics, so it never changes the decay
+// or a held drone's level: it only adds harmonics, more the louder the tail.
+// Then a bounded curve: linear up to the knee, a quadratic knee to the
+// ceiling (positive side, negative side).
+//   Soft : gentle warmth on loud tails; the AGC levels the loop. On the
+//          hold plateau the polynomial fades out: in a held loop even a tiny
+//          nonlinearity lets the loudest modes win over thousands of passes
+//          (small rooms: hundreds per second), so the hold would sink.
+//          Soft holds exactly; Warm and Drive let held drones evolve.
+//   Warm : stronger, asymmetric (negative peaks round off first): even
 //          harmonics on loud tails, held drones and bloom.
 //   Drive: low knees and ceilings: loud tails and drones are shaped by the
 //          saturator; the AGC threshold sits higher so it lets it work.
 struct CharacterCurve
 {
     float knee_pos, ceil_pos, knee_neg, ceil_neg;
-    float agc_scale; // loop AGC threshold multiplier
+    float c3, c2;        // level-neutral polynomial (cubic, quadratic)
+    float agc_scale;     // loop AGC threshold multiplier
+    float hold_warmth;   // share of the polynomial kept on the hold plateau
 };
 constexpr CharacterCurve kCharacter[3] = {
-    {0.6f, 1.0f, 0.6f, 1.0f, 1.0f},     // Clean
-    {0.35f, 0.85f, 0.22f, 0.6f, 1.0f},  // Warm
-    {0.12f, 0.5f, 0.1f, 0.42f, 1.6f},   // Drive
+    {0.6f, 1.0f, 0.6f, 1.0f, 0.22f, 0.04f, 1.0f, 0.f},    // Soft
+    {0.35f, 0.85f, 0.22f, 0.6f, 0.35f, 0.18f, 1.0f, 0.3f}, // Warm
+    {0.12f, 0.5f, 0.1f, 0.42f, 0.5f, 0.1f, 1.6f, 0.5f},    // Drive
 };
+
+// 1 on the hold plateau, 0 well below it and in full bloom, with short
+// ramps (0.85..0.88 and 0.94..0.97) so the polynomial never switches.
+inline float HoldWeight(float decay)
+{
+    const float up   = Clamp((decay - (kPlateauStart - 0.03f)) / 0.03f, 0.f, 1.f);
+    const float down = Clamp((decay - kPlateauEnd) / 0.03f, 0.f, 1.f);
+    return up * (1.f - down);
+}
 
 inline const CharacterCurve& Character(int c)
 {
@@ -368,6 +422,16 @@ inline const CharacterCurve& Character(int c)
 }
 
 // ----------------------------------------------------------------- Mix ----
+// Mix sits on the three-way switch (BND/LRP/JMP): a little, a lot, wet only
+// (for a send/return or reverse-only use). Equal-power law; a switch change
+// glides over ~20 ms.
+constexpr float kMixSteps[3] = {0.35f, 0.65f, 1.0f};
+
+inline float MixFromSwitch(int position)
+{
+    return kMixSteps[position < 0 ? 0 : (position > 2 ? 2 : position)];
+}
+
 inline void EqualPowerMix(float mix, float& dry_gain, float& wet_gain)
 {
     const float m = Clamp(mix, 0.f, 1.f) * (0.5f * kPi);

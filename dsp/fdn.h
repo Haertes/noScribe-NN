@@ -7,8 +7,10 @@
 // Per sample:
 //   y_i = line_i.read((1 - a_i) T_i)              interpolated
 //   wet = sum c_i * y_i                           orthogonal L/R tap patterns
-//   z_i = SoftKnee(AGC * Shelf_i(DcBlock(y_i)))   bounded, |z_i| <= 1
-//   v   = Hadamard8(z) / sqrt(8)                  orthonormal, lossless
+//   z_i = DcBlock(Sat(Warm(AGC * Shelf_i(y_i))))  bounded, 2x oversampled
+//   v   = Mix(z)                                  orthonormal, lossless:
+//         Hadamard4 / 2 within loops 0-3 and 4-7, then a rotation between
+//         the halves that exchanges only part of the energy (grain)
 //   line_i.write(Allpass_i(v_i + b_i * input))    lossless
 // The line reads are modulated per sample (Depth/Speed, see modulation.h),
 // and an octave-up shimmer voice fed from the tail can be mixed into the
@@ -40,6 +42,7 @@ struct FdnTargets
     float db_hi       = 0.f;   // ... above the corner
     float damp_hz     = 10000.f;
     float ap_gain     = 0.f;   // in-loop allpass gain (diffusion), 0..<1
+    float coupling    = 0.5f;  // energy share exchanged between the halves, 0..0.5
     float shimmer     = 0.f;   // shimmer feedback gain, 0 = off
     SatCurve curve    = {0.6f, 1.f, 0.6f, 1.f}; // loop saturator (character)
 };
@@ -49,7 +52,7 @@ class Fdn
   public:
     static constexpr int    kLines    = 8;
     static constexpr size_t kLineSize = 32768; // 683 ms per line at 48 kHz
-    static constexpr size_t kApSize   = 2048;  // longest allpass ~1510 samples
+    static constexpr size_t kApSize   = 4096;  // longest allpass ~2480 samples
 
     static constexpr size_t MemoryFloats()
     {
@@ -123,9 +126,15 @@ class Fdn
     float        mean_len_         = 0.f;
     float        damp_coeff_       = 0.f;
     float        ap_gain_          = 0.f;
+    float        cpl_c_            = 0.70710678f; // rotation between the halves
+    float        cpl_s_            = 0.70710678f;
+    float        m2_[kLines]       = {};  // signal moments per loop (warmth)
+    float        m4_[kLines]       = {};
     float        shimmer_gain_     = 0.f;
     float        agc_min_          = 1.f;
     bool         first_block_      = true;
-    Interp       interp_           = Interp::kLagrange6;
+    // Hermite: a little more HF loss per pass and a slightly rough top under
+    // modulation (less hi-fi, by choice); Lagrange6 for comparison.
+    Interp       interp_           = Interp::kHermite;
 };
 } // namespace aether

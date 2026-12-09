@@ -12,13 +12,18 @@ constexpr float kDetune[Modulator::kLines] = {1.000f, 0.957f, 1.043f, 0.971f,
 // Largest change of an excursion per sample caused by Depth: a fast Depth
 // move glides instead of jerking every read head at once (0.01 = 1 % pitch).
 constexpr float kAmpSlew = 0.01f;
-// Largest change of the LFO period per sample when Speed switches. The
+// Largest change of the LFO period per sample when Speed jumps (CV). The
 // excursion follows the period, so it changes by at most
 // PD * kPeriodSlew / (2 pi) per sample (sine) or PD * kPeriodSlew / 3
 // (random): about a third resp. two thirds of the modulation itself.
 constexpr float kPeriodSlew = 2.f;
-// LED: above this rate the LED phase runs 16x slower so it stays visible.
-constexpr float kLedFastHz = 20.f;
+// The phasor rotations are recomputed when the period has moved by more
+// than this share (0.2 % rate error is inaudible; saves the trig calls
+// while the knob only jitters).
+constexpr float kRotTolerance = 0.002f;
+// LED: rate f is shown as f / (1 + f / kLedMaxHz): true at slow rates,
+// approaching kLedMaxHz at fast ones.
+constexpr float kLedMaxHz = 6.f;
 // Shimmer band limits (see modulation.h).
 constexpr float kHpHz     = 150.f;
 constexpr float kPreLpHz  = 5000.f;
@@ -97,7 +102,7 @@ bool Modulator::Process(size_t n, const ModTargets& t, float (*out)[kLines])
 
     const float f_led = sr_ / period_;
     auto        advance_led = [&]() {
-        led_phase_ += (f_led > kLedFastHz ? f_led / 16.f : f_led) * nf / sr_;
+        led_phase_ += f_led / (1.f + f_led / kLedMaxHz) * nf / sr_;
         led_phase_ -= std::floor(led_phase_);
     };
     if(!first_ && pd_cyc_ <= 0.f && pd_rnd_ <= 0.f)
@@ -114,7 +119,7 @@ bool Modulator::Process(size_t n, const ModTargets& t, float (*out)[kLines])
         }
     }
 
-    if(period_ != rot_period_)
+    if(std::fabs(period_ - rot_period_) > kRotTolerance * period_)
     {
         for(int i = 0; i < kLines; i++)
         {

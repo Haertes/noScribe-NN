@@ -172,7 +172,7 @@ void RenderDemos(const std::string& dir)
         c.absorb = 0.3f;
         const int   k         = static_cast<int>(t / 4.0) % 4;
         const float depths[4] = {0.5f, 0.15f, 0.85f, 0.85f};
-        const int   speeds[4] = {1, 1, 1, 0};
+        const float speeds[4] = {kSpeedMed, kSpeedMed, kSpeedMed, kSpeedSlow};
         c.depth               = depths[k];
         c.speed               = speeds[k];
     });
@@ -184,7 +184,7 @@ void RenderDemos(const std::string& dir)
         c.size   = 0.8f;
         c.decay  = 0.75f;
         c.absorb = 0.35f;
-        c.speed  = 1;
+        c.speed  = kSpeedMed;
         if(t < 6.0)
             c.depth = static_cast<float>(0.5 - 0.5 * t / 6.0);
         else if(t < 12.0)
@@ -192,8 +192,8 @@ void RenderDemos(const std::string& dir)
         else
             c.depth = static_cast<float>(std::fmin(1.0, 0.5 + 0.5 * (t - 12.0) / 10.0));
     });
-    // Speed: slow / medium / fast, 5 s each, first with the sine LFOs, then
-    // with the random motion.
+    // Speed knob swept from fully CCW to fully CW (0.5 .. 256 Hz) over 14 s
+    // and back, first with the sine LFOs, then with the random motion.
     Render(dir + "/mod_speed.wav", Repeat(chord, 2.5, 28.0), 32.0, [](double t, aether::Controls& c) {
         c        = aether::Controls{};
         c.mix    = 0.5f;
@@ -201,7 +201,8 @@ void RenderDemos(const std::string& dir)
         c.decay  = 0.75f;
         c.absorb = 0.35f;
         c.depth  = t < 15.0 ? 0.08f : 0.88f;
-        c.speed  = static_cast<int>(t / 5.0) % 3;
+        const double u = std::fmod(t, 15.0) / 7.0;
+        c.speed  = static_cast<float>(u < 1.0 ? u : std::fmax(0.0, 2.0 - u));
     });
     // Shimmer: a melody into a large space with Depth fully CW.
     Render(dir + "/shimmer.wav", Repeat(melody, 2.0, 8.0), 20.0, [](double, aether::Controls& c) {
@@ -253,7 +254,7 @@ void RenderDemos(const std::string& dir)
         c.decay  = 0.91f;
         c.absorb = 0.45f;
         c.depth  = 1.f;
-        c.speed  = 0;
+        c.speed  = kSpeedSlow;
     });
     // Character on a bloom drone: one chord, Decay fully CW; the mode steps
     // Clean -> Warm -> Drive every 8 s, then back to Clean.

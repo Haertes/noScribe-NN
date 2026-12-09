@@ -15,6 +15,7 @@
 #include "fpu_setup.h"
 #include "hw_map.h"
 #include "led_util.h"
+#include "param_map.h"
 #include "smoother.h"
 #include "util/CpuLoadMeter.h"
 
@@ -51,14 +52,14 @@ void AudioCallback(AudioHandle::InputBuffer  in,
     hw.ProcessAllControls();
 
     Controls c;
-    c.mix       = ReadKnob(hwmap::kMix);
+    c.predelay  = ReadKnob(hwmap::kPreDelay);
     c.tilt      = ReadKnob(hwmap::kTilt);
     c.decay     = ReadKnob(hwmap::kDecay);
-    c.predelay  = ReadKnob(hwmap::kPreDelay);
+    c.speed     = ReadKnob(hwmap::kSpeed);
     c.depth     = ReadKnob(hwmap::kDepth);
     c.size      = ReadKnob(hwmap::kSize);
     c.absorb    = ReadKnob(hwmap::kAbsorb);
-    c.speed     = hwmap::SwitchToIndex(hw.sw[hwmap::kSwitchSpeed].Read());
+    c.mix       = params::MixFromSwitch(hwmap::SwitchToIndex(hw.sw[hwmap::kSwitchMix].Read()));
     c.character = hwmap::SwitchToIndex(hw.sw[hwmap::kSwitchCharacter].Read());
     const bool gate = hwmap::kGateActiveHigh ? hw.Gate() : !hw.Gate();
     c.reverse       = g_reverse_latch || gate;
@@ -187,7 +188,7 @@ int main()
             {
                 SetLed(hwmap::kLedModulation,
                        ModulationColor(tele.mod_kind, tele.mod_amount, tele.shimmer, tele.mod_signal,
-                                       tele.mod_led, tele.mod_speed == 2));
+                                       tele.mod_led, tele.mod_rate_hz));
                 SetLed(hwmap::kLedReverse, ReverseColor(tele.reverse, tele.reverse_phase));
                 if(char_show > 0.f)
                 {
