@@ -68,6 +68,36 @@ bool WriteWav24(const std::string& path, const StereoBuffer& buf, int sample_rat
     return ok;
 }
 
+bool WriteWav16Mono(const std::string& path, const std::vector<float>& x, int sample_rate)
+{
+    const uint32_t       bytes = static_cast<uint32_t>(x.size() * 2u);
+    std::vector<uint8_t> out;
+    out.reserve(44 + bytes);
+    out.insert(out.end(), {'R', 'I', 'F', 'F'});
+    Put32(out, 36 + bytes);
+    out.insert(out.end(), {'W', 'A', 'V', 'E', 'f', 'm', 't', ' '});
+    Put32(out, 16);
+    Put16(out, 1);
+    Put16(out, 1);
+    Put32(out, static_cast<uint32_t>(sample_rate));
+    Put32(out, static_cast<uint32_t>(sample_rate) * 2u);
+    Put16(out, 2);
+    Put16(out, 16);
+    out.insert(out.end(), {'d', 'a', 't', 'a'});
+    Put32(out, bytes);
+    for(float v : x)
+    {
+        v = std::isfinite(v) ? (v > 1.f ? 1.f : (v < -1.f ? -1.f : v)) : 0.f;
+        Put16(out, static_cast<uint16_t>(static_cast<int16_t>(std::lrint(v * 32767.0))));
+    }
+    FILE* f = std::fopen(path.c_str(), "wb");
+    if(f == nullptr)
+        return false;
+    const bool ok = std::fwrite(out.data(), 1, out.size(), f) == out.size();
+    std::fclose(f);
+    return ok;
+}
+
 bool ReadWav(const std::string& path, StereoBuffer& buf, int& sample_rate)
 {
     FILE* f = std::fopen(path.c_str(), "rb");

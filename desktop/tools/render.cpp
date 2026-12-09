@@ -6,6 +6,8 @@
 //   aether_render --input my.wav        your own file through every preset
 //   aether_render --out DIR             output directory (default: renders)
 //   aether_render --list                list presets and signals
+//   aether_render --web-signals DIR     only write the test signals as small
+//                                       16-bit mono WAVs (for web/)
 //
 // Output: DIR/<preset>/<signal>.wav, DIR/demos/*.wav, DIR/dry/<signal>.wav
 // (the dry signals are meant for A/B recordings through other reverbs).
@@ -137,6 +139,15 @@ int main(int argc, char** argv)
             demos = false;
         else if(a == "--no-dry")
             dry = false;
+        else if(a == "--web-signals")
+        {
+            const std::string dir = next();
+            MakeDir(dir);
+            for(const auto& sig : AllSignals(kSr))
+                if(!WriteWav16Mono(dir + "/" + sig.name + ".wav", sig.audio.l, kSr))
+                    return 1;
+            return 0;
+        }
         else if(a == "--list")
         {
             std::printf("presets:\n");

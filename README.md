@@ -43,6 +43,7 @@ Noise Engineering. „Erbe-Verb“ ist eine Marke von Make Noise; „Versio“ u
 dsp/        hardwareunabhängiger DSP-Kern (C++17)
 firmware/   aether/ (Reverb), hwtest/ (Hardware-Test), common/
 desktop/    Desktop-Renderer und Tests (CMake), nutzt denselben DSP-Kern
+web/        Hörtest-Seite im Browser (DSP-Kern als WebAssembly)
 docs/       Setup, Flashen, Recherche, Hardware-Test
 lib/        libDaisy, DaisySP (Git-Submodule)
 ```
@@ -73,6 +74,15 @@ build/desktop/aether_render --input mein.wav   # eigene Datei (48 kHz)
 
 `renders/dry/` enthält die trockenen Testsignale für A/B-Aufnahmen durch
 andere Hallgeräte.
+
+### Hörtest im Browser
+
+`make web` baut `build/web/`: eine Seite, auf der der DSP-Kern als
+WebAssembly in einem AudioWorklet läuft, mit Reglern, Presets, Testsignalen,
+eigenen Dateien und Spektrogramm. Lokal öffnen mit einem beliebigen
+Webserver, zum Beispiel `python3 -m http.server -d build/web`. Benötigt
+clang mit dem Ziel `wasm32-wasi` und einen WASI-Sysroot
+(`WASI_SYSROOT=...`).
 
 ## Lizenz
 
