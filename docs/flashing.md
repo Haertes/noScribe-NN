@@ -34,6 +34,18 @@ das Modul kann über DFU also immer neu bespielt werden. Aether Versio schreibt
 Es passiert sichtbar nichts. Das ist normal. Prüfen mit `dfu-util --list`:
 eine Zeile mit `[0483:df11]` muss erscheinen.
 
+## Optional: Sicherungskopie des aktuellen Flash-Inhalts
+
+Nicht nötig, weil Noise Engineering die Desmodus-Firmware jederzeit über die
+App bereitstellt. Wer trotzdem eine Kopie möchte, liest im DFU-Modus aus:
+
+```sh
+dfu-util -a 0 -s 0x08000000:131072 -U desmodus_backup.bin -d ,0483:df11
+```
+
+Ist der Flash vom Hersteller lesegeschützt, bricht dieser Befehl mit einem
+Fehler ab. Das ist harmlos: Lesen verändert nichts am Modul.
+
 ## Variante A: Kommandozeile (empfohlen)
 
 ```sh
@@ -62,8 +74,10 @@ ich in der App nicht selbst prüfen. Für eigene Firmware deshalb A oder B nutze
 
 ## Prüfen nach dem Flashen
 
-- Die Firmware läuft bereits am USB-Strom: Die LEDs zeigen den Boot-Farbcode
-  (Hardware-Test: vier LEDs nacheinander cyan).
+- Die Firmware startet bereits am USB-Strom. Ob die LEDs dabei leuchten, hängt
+  davon ab, wie die Versio-Platine die LEDs versorgt (nicht geprüft). Bleiben
+  sie dunkel, ist das noch kein Fehler: Entscheidend ist der Boot-Farbcode im
+  Rack (Hardware-Test: vier LEDs nacheinander cyan).
 - USB abziehen, Modul einbauen, Flachbandkabel richtig herum anstecken, Rack
   einschalten.
 
