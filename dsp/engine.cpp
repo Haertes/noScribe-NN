@@ -32,7 +32,7 @@ bool Engine::Init(float sample_rate, float* memory, size_t memory_floats)
 {
     sr_ = sample_rate;
     arena_.Init(memory, memory_floats);
-    if(!fdn_.Init(arena_, sample_rate) || !predelay_.Init(arena_) || !diffuser_.Init(arena_)
+    if(!fdn_.Init(arena_, sample_rate) || !predelay_.Init(arena_, sample_rate) || !diffuser_.Init(arena_)
        || !er_.Init(arena_, sample_rate))
         return false;
     size_smooth_.Init(kSizeSmoothBaseHz, kSizeSmoothMaxHz, kSizeSmoothSens);
@@ -236,7 +236,10 @@ void Engine::ProcessChunk(const float*    in_l,
         inject_fault_ = false;
     }
 
-    predelay_.Process(fdn_in_l_, fdn_in_r_, n, pre_len);
+    predelay_.Process(fdn_in_l_, fdn_in_r_, n, pre_len, c.reverse,
+                      params::ReverseSamples(predelay, sr_));
+    tele_.reverse       = predelay_.ReverseMix();
+    tele_.reverse_phase = predelay_.ReversePhase();
     diffuser_.Process(fdn_in_l_, fdn_in_r_, n, mean_len_,
                       params::kInputApGainMax * diffusion);
     er_.Process(fdn_in_l_, fdn_in_r_, er_l_, er_r_, n, mean_len_, ft.damp_hz,

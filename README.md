@@ -13,8 +13,9 @@ Selbstoszillation und Drones. Bedient wird alles über Regler.
 > (Absorb: Diffusion, Dämpfung, Eingangsdiffusor, frühe Reflexionen) und
 > Schritt 4 (Pre-Delay), Schritt 5 (Tilt, Ausgangslimiter) und Schritt 6
 > (Modulation: Sinus-Chorus, Zufallsbewegung, Oktav-Shimmer, drei Tempi,
-> Modulations-LED). Reverse und die Charaktermodi folgen. Das vollständige
-> Handbuch entsteht in Schritt 9.
+> Modulations-LED) und Schritt 7 (Reverse: Pre-Delay-Puffer rückwärts in
+> 42–500-ms-Stücken, Taster rastet, Gate schaltet zusätzlich). Die
+> Charaktermodi folgen. Das vollständige Handbuch entsteht in Schritt 9.
 
 ## Inspiration
 

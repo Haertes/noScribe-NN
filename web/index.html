@@ -65,7 +65,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .seg button{min-height:30px;border:0;background:none;font-family:Barlow,sans-serif;justify-content:center}
 .seg button[aria-checked=true]{background:#3b3f46;color:#f0f1f3}
 .seg button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
-.rev{width:34px;height:34px;border-radius:50%;margin:0 auto 6px;background:radial-gradient(circle at 40% 35%,#4a4e56,#1c1e22);box-shadow:0 2px 0 #000}
+.rev{display:block;width:44px;height:44px;min-height:0;padding:0;border-radius:50%;margin:0 auto 4px;border:2px solid #0c0d0f;background:radial-gradient(circle at 40% 35%,#4a4e56,#1c1e22);box-shadow:0 2px 0 #000;cursor:pointer}
+.rev[aria-pressed=true]{border-color:#d04ad0;box-shadow:0 0 0 2px #d04ad055,0 2px 0 #000}
+.rev:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .tag{display:inline-block;margin-top:2px;font-size:13px;color:#9b88d0}
 /* analyser */
 .scope{display:grid;gap:14px}
@@ -96,7 +98,7 @@ footer{color:var(--muted);font-size:14px}
 <header class="band top"><div class="wrap toprow">
   <div>
     <h1>Aether Versio – Hörtest</h1>
-    <p class="lead">Schritt 6 im Browser: Size, Decay, Absorb, Pre-Delay, Tilt, Mix und jetzt auch Depth mit Modulationstempo laufen im echten Hallkern, demselben C++-Code wie in der Firmware, hier als WebAssembly. Kopfhörer empfohlen, Lautstärke erst leise.</p>
+    <p class="lead">Schritt 7 im Browser: Size, Decay, Absorb, Pre-Delay, Tilt, Mix, Depth mit Modulationstempo und jetzt auch Reverse laufen im echten Hallkern, demselben C++-Code wie in der Firmware, hier als WebAssembly. Kopfhörer empfohlen, Lautstärke erst leise.</p>
     <div id="status" role="status">Audio ist aus. Mit „Audio starten“ oder „Abspielen“ geht es los.</div>
   </div>
   <button class="primary" id="start">Audio starten</button>
@@ -117,7 +119,7 @@ footer{color:var(--muted);font-size:14px}
     <div class="sw">
       <div class="swbox"><div class="seg" role="radiogroup" aria-label="Modulationstempo" id="speed"><button role="radio" aria-checked="false" data-v="0">langsam</button><button role="radio" aria-checked="true" data-v="1">mittel</button><button role="radio" aria-checked="false" data-v="2">schnell</button></div>Modulation<br><span class="tag" style="color:var(--silk2)">Panel: BND / LRP / JMP</span></div>
       <div class="swbox"><div class="seg"><span class="on">Clean</span><span>Warm</span><span>Drive</span></div>Charakter<br><span class="tag">ab Schritt 8</span></div>
-      <div class="swbox"><div class="rev" aria-hidden="true"></div>Reverse<br><span class="tag">ab Schritt 7</span></div>
+      <div class="swbox"><button class="rev" id="rev" aria-pressed="false" aria-label="Reverse (Taster, rastet)"></button>Reverse<br><span class="tag" style="color:var(--silk2)">Panel: FSU-Taster</span></div>
     </div>
   </section>
 
@@ -175,7 +177,8 @@ footer{color:var(--muted);font-size:14px}
     <p><b>Tilt</b>: Klangwaage nur für den Hall, Mitte neutral; rechts heller und schlanker, links dunkler und voller.</p>
     <p><b>Mix</b>: equal-power, links trocken. Danach ein Stereo-Limiter ab −2 dBFS, der den Ausgang sauber unter −0,5 dBFS hält.</p>
     <p><b>Depth</b> (bipolar, Mitte aus): links ein Sinus-Chorus, jede der 8 Leitungen mit eigenem, leicht verstimmtem LFO; rechts zufällige, weiche Bewegung, die den Raum „atmen“ lässt; ganz rechts (ab etwa 2:30 Uhr) kommt der Oktav-Shimmer dazu. <b>Modulation</b> (Schalter): langsam 0,5 Hz, mittel 7 Hz, schnell 45 Hz. Die Tonhöhenschwankung ist bei allen Tempi gleich groß.</p>
-    <p>Noch aus: Reverse, Charakter.</p>
+    <p><b>Reverse</b> (Taster rastet ein): der Hall bekommt das Eingangssignal rückwärts, in Stücken von 42 bis 500 ms; die Länge stellt dann das Pre-Delay-Poti ein. Ein- und Ausschalten blendet in 20 ms über. Am Modul schaltet zusätzlich der Gate-Eingang (solange high).</p>
+    <p>Noch aus: Charakter (Warm, Drive).</p>
   </div>
   <div>
     <h2>Probier das</h2>
@@ -192,6 +195,8 @@ footer{color:var(--muted);font-size:14px}
       <li>Clap, Size auf 9 Uhr, Decay 1 Uhr, Depth Mitte und dann 10 Uhr oder 2 Uhr: der metallische Kammerklang wird glatt.</li>
       <li>Melodie, Preset Hall, Depth ganz nach links, Tempo langsam/mittel/schnell: Chorus, Vibrato, Schimmern.</li>
       <li>Akkord, Preset Shimmer, Decay auf 3 Uhr (Hold): eine endlos steigende Fläche.</li>
+      <li>Melodie, Preset Reverse: rückwärts angeschwollene Töne. Dann Size und Decay hoch: rückwärts in einen Hall.</li>
+      <li>Drums, Preset Room, „alle 3,75 s“, Reverse im Takt an- und ausschalten.</li>
     </ol>
   </div>
   <div>
@@ -204,7 +209,7 @@ footer{color:var(--muted);font-size:14px}
     </ul>
   </div>
 </div></section>
-<footer class="band" style="padding-top:0"><div class="wrap">Aether Versio ist eine eigenständige Firmware für die Versio-Plattform. Stand: Schritt 6 von 9.</div></footer>
+<footer class="band" style="padding-top:0"><div class="wrap">Aether Versio ist eine eigenständige Firmware für die Versio-Plattform. Stand: Schritt 7 von 9.</div></footer>
 
 <script>
 {
@@ -226,9 +231,11 @@ const PRESETS = [
   ['Ambient', { mix: .5, size: .9, decay: .7, predelay: .4, absorb: .4, tilt: .5, depth: .75, speed: 1 }],
   ['Shimmer', { mix: .5, size: .9, decay: .8, predelay: .4, absorb: .35, tilt: .5, depth: 1, speed: 1 }],
   ['Hold', { mix: .5, size: .85, decay: .91, predelay: .3, absorb: 0, tilt: .5, depth: .5 }],
+  ['Reverse', { mix: 1, size: 0, decay: 0, predelay: .9, absorb: 0, tilt: .5, depth: .5, reverse: true }],
   ['Heaven', { mix: .5, size: 1, decay: 1, predelay: 1, absorb: 0, tilt: .5, depth: .5 }],
 ];
 const SIGNALS = [['chord', 'Akkord'], ['melody', 'Melodie'], ['drums', 'Drums'], ['clap', 'Clap'], ['impulse', 'Impuls'], ['noise', 'Rauschen']];
+let reverse = false; // Reverse latch (read by the Pre-Delay label, so declared first)
 const de = (x, d = 1) => x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 
 /* ---------- curves (mirror of dsp/param_map.h, for instant read-outs) ---------- */
@@ -251,7 +258,10 @@ function valText(k) {
   if (k.id === 'size') return (meanMs(v) < 10 ? de(meanMs(v), 1) : Math.round(meanMs(v))) + ' ms · ' + roomWord(v);
   if (k.id === 'decay') return decayText(v, s, byId.absorb.v);
   if (k.id === 'tilt') { const c = v - 0.5, a = Math.max(0, Math.abs(c) - 0.02) / 0.48; return a === 0 ? 'neutral' : (c < 0 ? 'dunkler ' : 'heller ') + Math.round(a * 100) + ' %'; }
-  if (k.id === 'predelay') { const ms = 7 * Math.pow(500 / 7, v); return (ms < 100 ? de(ms, ms < 10 ? 1 : 0) : Math.round(ms)) + ' ms'; }
+  if (k.id === 'predelay') {
+    if (reverse) return 'Reverse\n' + Math.round(42 * Math.pow(500 / 42, v)) + ' ms';
+    const ms = 7 * Math.pow(500 / 7, v); return (ms < 100 ? de(ms, ms < 10 ? 1 : 0) : Math.round(ms)) + ' ms';
+  }
   if (k.id === 'absorb') {
     if (v <= 0.3) return 'Diffusion\n' + Math.round(v / 0.3 * 100) + ' %';
     const u = damping(v), fc = 10000 * Math.pow(0.12, u);
@@ -348,6 +358,15 @@ speedBtns.forEach((b) => {
 });
 setSpeed(1, false);
 
+/* ---------- reverse (FSU button: latches; the gate input is OR-ed on the module) ---------- */
+function setReverse(on, send = true) {
+  reverse = on;
+  $('rev').setAttribute('aria-pressed', on);
+  drawKnob(byId.predelay);
+  if (send) { post({ type: 'set', id: 9, v: on ? 1 : 0 }); markPreset(null); }
+}
+$('rev').addEventListener('click', () => setReverse(!reverse));
+
 /* ---------- audio ---------- */
 let ctx = null, node = null, master = null, analyser = null, starting = null;
 const buffers = {};
@@ -414,6 +433,7 @@ async function startAudio() {
     node.connect(master); master.connect(analyser); analyser.connect(ctx.destination);
     KNOBS.forEach((k) => post({ type: 'set', id: k.p, v: k.v }));
     post({ type: 'set', id: 7, v: speed });
+    post({ type: 'set', id: 9, v: reverse ? 1 : 0 });
     await ctx.resume();
     await Promise.all(SIGNALS.map(async ([id]) => {
       const r = await fetch('signals/' + id + '.wav');
@@ -492,6 +512,7 @@ function onMessage(e) {
   $('lim').textContent = d.lim < 0.97 ? 'regelt ' + de(20 * Math.log10(d.lim), 1) + ' dB' : 'ruhig';
   $('faultbox').hidden = d.faults < 1;
   $('faults').textContent = d.faults;
+  rev = { mix: d.rev, phase: d.revPhase, t: performance.now() };
   mod = { kind: d.modKind | 0, amount: d.modAmount, shimmer: d.shimmer, signal: d.modSignal, phase: d.modLed, t: performance.now() };
 }
 
@@ -501,9 +522,11 @@ function onMessage(e) {
 // at 1/16 of the rate so it stays visible. Between telemetry messages the
 // phase is extrapolated so the LED animates smoothly.
 let mod = { kind: 0, amount: 0, shimmer: 0, signal: 0, phase: 0, t: 0 };
+let rev = { mix: 0, phase: 0, t: 0 };
 const LED_OFF = [44, 47, 52];
 function drawModLed(now) {
   requestAnimationFrame(drawModLed);
+  drawRevLed(now);
   const el = $('led0');
   if (!ctx || !mod.kind) { el.style.background = ''; el.style.boxShadow = ''; return; }
   const rate = [0.5, 7, 45 / 16][speed];
@@ -516,6 +539,17 @@ function drawModLed(now) {
   const col = base.map((c, i) => Math.round(LED_OFF[i] + (c - LED_OFF[i]) * k));
   el.style.background = `rgb(${col.join(',')})`;
   el.style.boxShadow = `0 0 ${Math.round(10 * k)}px rgba(${base.map(Math.round).join(',')},${(0.7 * k).toFixed(2)})`;
+}
+// Reverse LED: magenta sawtooth over each reversed segment (same as the firmware).
+function drawRevLed(now) {
+  const el = $('led1');
+  if (!ctx || !(rev.mix > 0)) { el.style.background = ''; el.style.boxShadow = ''; return; }
+  const seg = 0.042 * Math.pow(500 / 42, byId.predelay.v);
+  const ph = (rev.phase + (now - rev.t) / 1000 / seg) % 1;
+  const k = Math.min(1, rev.mix) * (0.2 + 0.8 * (1 - ph));
+  const col = [255, 40, 255].map((c, i) => Math.round(LED_OFF[i] + (c - LED_OFF[i]) * k));
+  el.style.background = `rgb(${col.join(',')})`;
+  el.style.boxShadow = `0 0 ${Math.round(10 * k)}px rgba(255,40,255,${(0.7 * k).toFixed(2)})`;
 }
 requestAnimationFrame(drawModLed);
 
@@ -567,13 +601,14 @@ $('presets').addEventListener('click', (e) => {
   const p = PRESETS[+b.dataset.i][1];
   KNOBS.forEach((k) => { if (p[k.id] !== undefined) setKnob(k, p[k.id]); });
   setSpeed(p.speed ?? 1);
+  setReverse(!!p.reverse);
   markPreset(+b.dataset.i);
 });
 $('start').addEventListener('click', () => startAudio().catch(() => {}));
 $('play').addEventListener('click', play);
 $('stop').addEventListener('click', stopAll);
 $('beep').addEventListener('click', beep);
-$('clear').addEventListener('click', () => { stopAll(); post({ type: 'reset' }); KNOBS.forEach((k) => post({ type: 'set', id: k.p, v: k.v })); post({ type: 'set', id: 7, v: speed }); });
+$('clear').addEventListener('click', () => { stopAll(); post({ type: 'reset' }); KNOBS.forEach((k) => post({ type: 'set', id: k.p, v: k.v })); post({ type: 'set', id: 7, v: speed }); post({ type: 'set', id: 9, v: reverse ? 1 : 0 }); });
 $('vol').addEventListener('input', (e) => {
   const db = +e.target.value;
   $('volv').textContent = (db < 0 ? '−' : '') + Math.abs(db) + ' dB';

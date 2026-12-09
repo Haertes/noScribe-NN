@@ -212,6 +212,39 @@ void RenderDemos(const std::string& dir)
         c.absorb = 0.35f;
         c.depth  = 1.f;
     });
+    // Reverse: a melody played backwards in ~200 ms segments into a small
+    // room (wet only, like the "reverse" example setting but with a tail).
+    Render(dir + "/reverse_melody.wav", Repeat(melody, 3.0, 9.0), 14.0, [](double, aether::Controls& c) {
+        c          = aether::Controls{};
+        c.mix      = 1.f;
+        c.size     = 0.3f;
+        c.decay    = 0.45f;
+        c.absorb   = 0.3f;
+        c.predelay = 0.65f;
+        c.reverse  = true;
+    });
+    // Reverse segment length: 42 / 95 / 220 / 500 ms (Pre-Delay knob), 4 s
+    // each, chords into a hall.
+    Render(dir + "/reverse_lengths.wav", Repeat(chord, 1.0, 16.0), 19.0, [](double t, aether::Controls& c) {
+        c          = aether::Controls{};
+        c.mix      = 0.7f;
+        c.size     = 0.75f;
+        c.decay    = 0.6f;
+        c.absorb   = 0.35f;
+        c.predelay = static_cast<float>(std::fmin(3, static_cast<int>(t / 4.0))) / 3.f;
+        c.reverse  = true;
+    });
+    // Drums in a room, Reverse latched on and off every two bars (gate-like).
+    const auto drums = MakeDrums(kSr).audio;
+    Render(dir + "/reverse_toggle.wav", Repeat(drums, 3.75, 15.0), 18.0, [](double t, aether::Controls& c) {
+        c          = aether::Controls{};
+        c.mix      = 0.5f;
+        c.size     = 0.5f;
+        c.decay    = 0.5f;
+        c.absorb   = 0.6f;
+        c.predelay = 0.55f;
+        c.reverse  = (static_cast<int>(t / 3.75) % 2) != 0;
+    });
     // Shimmer on hold: one chord becomes an endless rising drone.
     Render(dir + "/shimmer_drone.wav", chord, 24.0, [](double, aether::Controls& c) {
         c        = aether::Controls{};

@@ -94,6 +94,8 @@ AV_EXPORT(av_tele) float av_tele(int id)
         case 11: return t.shimmer;
         case 12: return t.mod_signal;
         case 13: return t.mod_led;
+        case 14: return t.reverse;
+        case 15: return t.reverse_phase;
         default: return 0.f;
     }
 }

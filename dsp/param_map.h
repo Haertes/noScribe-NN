@@ -55,6 +55,19 @@ inline float PreDelaySamples(float predelay, float sample_rate)
            * std::pow(kPreDelayMaxMs / kPreDelayMinMs, Clamp(predelay, 0.f, 1.f));
 }
 
+// ------------------------------------------------------------- Reverse ----
+// With Reverse on, the Pre-Delay knob sets the length of the reversed
+// segments instead: exponential 42..500 ms (12:00 = ~145 ms). The reversed
+// audio replaces the pre-delayed signal at the input of the reverb.
+constexpr float kReverseMinMs = 42.f;
+constexpr float kReverseMaxMs = 500.f;
+
+inline float ReverseSamples(float predelay, float sample_rate)
+{
+    return kReverseMinMs * 0.001f * sample_rate
+           * std::pow(kReverseMaxMs / kReverseMinMs, Clamp(predelay, 0.f, 1.f));
+}
+
 // --------------------------------------------------------------- Decay ----
 // Below the plateau Decay sets a decay rate r (dB/s) at the reference size:
 //   r(k) = kRateSlow * x^kRateSlowExp + kRateFast * x^kRateFastExp,

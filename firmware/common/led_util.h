@@ -81,6 +81,17 @@ inline Rgb ModulationColor(int kind, float amount, float shimmer, float signal, 
     return Scale(c, k);
 }
 
+// Reverse LED: magenta while reversed (fading with the on/off crossfade),
+// brightness falls like a sawtooth over each reversed segment, so the
+// segment length (Pre-Delay knob) can be seen.
+inline Rgb ReverseColor(float mix, float phase)
+{
+    const float m = Clamp01(mix);
+    if(m <= 0.f)
+        return kOff;
+    return Scale(kMagenta, m * (0.2f + 0.8f * (1.f - Clamp01(phase))));
+}
+
 // Four-LED bar graph for a value 0..1 (e.g. CPU load). LED i covers the range
 // [i/4, (i+1)/4). Colour: green below 50 %, yellow below 75 %, red above.
 inline Rgb BarSegment(float value, int led_index)

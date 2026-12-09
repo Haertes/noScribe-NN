@@ -1,5 +1,6 @@
 // Automated measurements of the reverb engine. Run all:   test_engine
 // or one group:                                           test_engine t60
+#include <algorithm>
 #include <chrono>
 #include <complex>
 #include <cmath>
@@ -162,6 +163,7 @@ void TestCvJumps()
                                  cur.tilt   = u(rng);
                                  cur.depth  = u(rng);
                                  cur.speed  = static_cast<int>(u(rng) * 2.999f);
+                                 cur.reverse = u(rng) < 0.3f;
                                  next += 0.05;
                              }
                              c = cur;
@@ -1069,6 +1071,172 @@ void TestShimmer()
     }
 }
 
+// ------------------------------------------------------------------------
+// Reverse: the pre-delay buffer played backwards in 42..500 ms segments.
+aether::Controls ReverseOnly(float predelay, bool on)
+{
+    auto c     = WetOnly(0.f, 0.f, 0.f); // smallest, shortest, plain room
+    c.predelay = predelay;
+    c.reverse  = on;
+    return c;
+}
+
+void TestReverse()
+{
+    namespace pm = aether::params;
+    std::printf("Reverse (Mix 1, Size 0, Decay 0: the reversed signal almost alone)\n");
+    {
+        // An impulse comes back within two segment lengths, never later.
+        bool ok = true;
+        for(float p : {0.f, 0.5f, 1.f})
+        {
+            const double seg = pm::ReverseSamples(p, kSr) / kSr;
+            StereoBuffer in;
+            in.Resize(Frames(0.2));
+            in.l[Frames(0.1)] = in.r[Frames(0.1)] = 0.5f;
+            auto       box = MakeEngine(kSr);
+            const auto out = Run(*box.engine, in, Frames(0.1 + 2 * seg + 0.6), Static(ReverseOnly(p, true)), kSr);
+            double     total = 0.0, late = 0.0, early = 0.0;
+            for(size_t i = 0; i < out.l.size(); i++)
+            {
+                const double e = static_cast<double>(out.l[i]) * out.l[i] + static_cast<double>(out.r[i]) * out.r[i];
+                total += e;
+                if(i > Frames(0.1 + 2 * seg + 0.03))
+                    late += e;
+                if(i < Frames(0.1))
+                    early += e;
+            }
+            const double late_db = ToDb(std::sqrt(late / total));
+            std::printf("  pre-delay knob %.1f: segment %5.0f ms, energy later than 2 segments + 30 ms: %6.1f dB\n",
+                        p, 1000 * seg, late_db);
+            ok = ok && late_db < -40.0 && early == 0.0 && total > 0.0;
+        }
+        Check(ok, "segment length follows the knob (42..500 ms), nothing arrives later than two segments");
+    }
+    {
+        // A sharp attack with a 30 ms decay must come back as a swell that
+        // ends abruptly: more energy just before the loudest point than after.
+        StereoBuffer in;
+        in.Resize(Frames(0.5));
+        uint32_t rng = 7;
+        for(size_t i = 0; i < Frames(0.25); i++)
+        {
+            rng          = rng * 1664525u + 1013904223u;
+            const float n = static_cast<float>(rng >> 8) / 8388608.f - 1.f;
+            in.l[Frames(0.1) + i] = in.r[Frames(0.1) + i]
+                = 0.5f * n * std::exp(-static_cast<float>(i) / (0.03f * kSr));
+        }
+        // Level in dB (2.5 ms frames, floor 60 dB below the loudest frame);
+        // slope of a straight-line fit over the 100 ms before and after the
+        // loudest frame. The burst decays by 0.29 dB/ms: forward it must
+        // fall after the peak, reversed it must rise into it.
+        const size_t fr    = Frames(0.0025);
+        auto         slope = [&](const std::vector<float>& x, double& before, double& after) {
+            std::vector<double> e;
+            for(size_t i = 0; i + fr <= x.size(); i += fr)
+                e.push_back(Rms(x, i, i + fr));
+            const size_t pk  = static_cast<size_t>(std::max_element(e.begin(), e.end()) - e.begin());
+            const double top = e[pk];
+            for(auto& v : e)
+                v = std::max(-60.0, ToDb(v / top + 1e-12));
+            auto fit = [&](size_t from, size_t to) {
+                double sx = 0, sy = 0, sxx = 0, sxy = 0, k = 0;
+                for(size_t i = from; i < to && i < e.size(); i++, k++)
+                {
+                    const double t = 2.5 * static_cast<double>(i); // ms
+                    sx += t;
+                    sy += e[i];
+                    sxx += t * t;
+                    sxy += t * e[i];
+                }
+                return k > 2 ? (k * sxy - sx * sy) / (k * sxx - sx * sx) : 0.0;
+            };
+            before = pk >= 40 ? fit(pk - 40, pk) : 0.0;
+            after  = fit(pk + 1, pk + 41);
+        };
+        double fb, fa, rb, ra;
+        for(int k = 0; k < 2; k++)
+        {
+            auto       box = MakeEngine(kSr);
+            const auto out = Run(*box.engine, in, Frames(1.6), Static(ReverseOnly(1.f, k == 1)), kSr);
+            slope(out.l, k ? rb : fb, k ? ra : fa);
+        }
+        char msg[200];
+        std::snprintf(msg, sizeof msg,
+                      "decaying burst, level slope before / after the peak (dB/ms): forward %+.2f / %+.2f, "
+                      "reversed %+.2f / %+.2f",
+                      fb, fa, rb, ra);
+        Check(rb > 0.2 && fb < 0.15 && fa < -0.2, msg);
+    }
+    {
+        // Equal-power windows: steady noise keeps its level.
+        const auto noise = MakeWhiteNoise(kSr, 8.f, -20.f, 31);
+        double     lv[2];
+        for(int k = 0; k < 2; k++)
+        {
+            auto       box = MakeEngine(kSr);
+            const auto out = Run(*box.engine, noise.audio, Frames(8), Static(ReverseOnly(0.6f, k == 1)), kSr);
+            lv[k]          = Rms(out.l, Frames(2), Frames(8)) + Rms(out.r, Frames(2), Frames(8));
+        }
+        char msg[128];
+        std::snprintf(msg, sizeof msg, "steady noise: reverse level %+.2f dB re. forward (+-1.5)", ToDb(lv[1] / lv[0]));
+        Check(std::fabs(ToDb(lv[1] / lv[0])) < 1.5, msg);
+    }
+    {
+        // Toggling and length jumps on a sine: crossfades and window jumps, no clicks.
+        const auto sine = MakeSine(kSr, 440.f, 12.f, -24.f);
+        double     worst = 0.0;
+        for(float decay : {0.f, 0.6f})
+        {
+            auto       box = MakeEngine(kSr);
+            const auto out = Run(*box.engine, sine.audio, Frames(12),
+                                 [decay](double t, aether::Controls& c) {
+                                     c = ReverseOnly(0.5f, true);
+                                     c.decay = decay;
+                                     c.size  = decay > 0.f ? 0.4f : 0.f;
+                                     if(t < 6.0)
+                                         c.reverse = (static_cast<int>(t / 0.37) % 2) != 0;
+                                     else
+                                         c.predelay = (static_cast<int>(t / 0.53) % 2) ? 1.f : 0.f;
+                                 },
+                                 kSr);
+            worst = std::max({worst, MaxClickScore(out.l, kSr, Frames(0.5), Frames(12)),
+                              MaxClickScore(out.r, kSr, Frames(0.5), Frames(12))});
+        }
+        char msg[128];
+        std::snprintf(msg, sizeof msg, "toggling every 0.37 s, length 42 <-> 500 ms every 0.53 s: impulsiveness %.1f (< 6)",
+                      worst);
+        Check(worst < 6.0, msg);
+    }
+    {
+        // The dry path is never reversed.
+        const auto noise = MakeWhiteNoise(kSr, 2.f, -12.f, 5);
+        auto       box   = MakeEngine(kSr);
+        auto       c     = ReverseOnly(1.f, true);
+        c.mix            = 0.f;
+        const auto out   = Run(*box.engine, noise.audio, Frames(2), Static(c), kSr);
+        double     err   = 0.0;
+        for(size_t i = 0; i < out.l.size(); i++)
+            err = std::max(err, static_cast<double>(std::fabs(out.l[i] - noise.audio.l[i])));
+        char msg[128];
+        std::snprintf(msg, sizeof msg, "Mix 0 with Reverse on: output = input (max error %.1e)", err);
+        Check(err < 1e-6, msg);
+    }
+    {
+        // Reverse into a held, modulated, shimmering room: bounded.
+        const auto noise = MakeWhiteNoise(kSr, 1.f, 0.f, 6);
+        auto       box   = MakeEngine(kSr);
+        auto       c     = Modded(0.9f, 1.f, 0.2f, 1.f, 0);
+        c.reverse        = true;
+        c.predelay       = 1.f;
+        const auto out   = Run(*box.engine, noise.audio, Frames(15), Static(c), kSr);
+        const double pk  = std::max(Peak(out.l), Peak(out.r));
+        char         msg[128];
+        std::snprintf(msg, sizeof msg, "reverse into bloom + shimmer: finite, peak %.3f (<= 0.944)", pk);
+        Check(AllFinite(out) && pk <= 0.9441, msg);
+    }
+}
+
 struct Entry
 {
     const char* name;
@@ -1084,7 +1252,8 @@ const Entry kTests[] = {{"t60", TestT60},           {"hold", TestHold},
                         {"diffusion", TestDiffusion}, {"ringing", TestRinging},
                         {"predelay", TestPreDelay}, {"tilt", TestTilt},
                         {"limiter", TestLimiter},   {"modulation", TestModulation},
-                        {"shimmer", TestShimmer},   {"presets", TestPresets}};
+                        {"shimmer", TestShimmer},   {"reverse", TestReverse},
+                        {"presets", TestPresets}};
 } // namespace
 
 int main(int argc, char** argv)

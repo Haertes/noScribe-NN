@@ -3,6 +3,46 @@
 Zu jedem Entwicklungsschritt: welche Dateien anhören und worauf achten.
 Die Dateien erzeugt `build/desktop/aether_render` in `renders/`.
 
+## Schritt 7: Reverse
+
+Neu: Reverse.
+- **Schalten:** Der FSU-Taster rastet ein und aus; zusätzlich schaltet der
+  Gate-Eingang, solange er high ist (ODER).
+- **Was passiert:** Statt des vorverzögerten Signals bekommt der Hall das
+  Eingangssignal rückwärts, in Stücken von 42 bis 500 ms. Die Stücklänge
+  stellt dann das Pre-Delay-Poti ein (12 Uhr ≈ 145 ms).
+- **Technik:**
+  - Zwei Leseköpfe laufen um ein halbes Stück versetzt rückwärts durch
+    den Pre-Delay-Puffer. Jeder springt nur dort zurück, wo sein Fenster
+    null ist.
+  - Die Fenster sind sin-förmig (equal power): Die beiden Köpfe lesen
+    unabhängige Stellen, also bleibt die Lautstärke gleich.
+  - Eine neue Stücklänge wird nur an einem Sprung übernommen. Drehen am
+    Poti knackt deshalb nie.
+- **Ein/Aus:** blendet in 20 ms über (equal power).
+- **Reverse-LED (LED 2):** magenta. Die Helligkeit fällt über jedes Stück
+  sägezahnförmig ab, so sieht man die Stücklänge.
+
+| Datei | Worauf achten |
+|---|---|
+| `reverse/*.wav` | Preset Reverse (Mix voll, Size 0, Decay 0, ~390 ms): fast nur das umgedrehte Signal. Klingen die Anschläge sauber rückwärts angeschwollen? Pumpt oder flattert die Lautstärke an den Stückgrenzen? |
+| `demos/reverse_melody.wav` | Melodie rückwärts (~200-ms-Stücke) in eine kleine Kammer. |
+| `demos/reverse_lengths.wav` | Akkorde in einen Hall, Stücklänge 42 / 95 / 220 / 500 ms, je 4 s. Ab welcher Länge wird es musikalisch, wo zu zerhackt? |
+| `demos/reverse_toggle.wav` | Drums im Room, Reverse wechselt alle zwei Takte: Ein- und Ausschalten ohne Knacken. |
+
+Messwerte (Test `reverse`):
+
+- Ein Impuls kommt spätestens nach zwei Stücklängen zurück (danach < −47 dB).
+- Ein abklingender Burst kehrt sich um:
+  - rückwärts: Anstieg +0,37 dB/ms vor der lautesten Stelle
+  - vorwärts: −0,29 dB/ms danach
+- Rauschen bleibt gleich laut (+0,2 dB).
+- Umschalten und Längensprünge: Impulsivität 3,1 (Klick > 10).
+- Mix 0: das trockene Signal bleibt unverändert.
+
+Im Browser-Hörtest: Melodie mit Preset Reverse; dann Drums mit Preset Room,
+„alle 3,75 s“, und Reverse im Takt umschalten.
+
 ## Schritt 6: Modulation (Depth, Speed, Shimmer)
 
 Neu: Depth (Index-Poti, bipolar, Mitte = exakt aus) und das Modulationstempo
