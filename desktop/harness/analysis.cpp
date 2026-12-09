@@ -434,4 +434,54 @@ RingingStats Ringing(const std::vector<float>& ir, int sample_rate, double lo_hz
     st.share_over_1_3 = static_cast<double>(over) / static_cast<double>(ratios.size());
     return st;
 }
+
+double TailPeakinessDb(const std::vector<float>& x, int sample_rate, size_t from, size_t to, double lo_hz,
+                       double hi_hz)
+{
+    constexpr size_t kN = 4096, kHop = 1024;
+    to = std::min(to, x.size());
+    std::vector<double> win(kN);
+    for(size_t i = 0; i < kN; i++)
+        win[i] = 0.5 - 0.5 * std::cos(2.0 * 3.14159265358979323846 * static_cast<double>(i) / kN);
+    const size_t b0 = static_cast<size_t>(lo_hz * kN / sample_rate);
+    const size_t b1 = static_cast<size_t>(hi_hz * kN / sample_rate);
+    std::vector<double>               psd(b1 - b0, 0.0);
+    std::vector<std::complex<double>> buf(kN);
+    for(size_t start = from; start + kN <= to; start += kHop)
+    {
+        // Each frame normalised to unit power, so the decay does not weight
+        // the average towards the start of the range.
+        double e = 0.0;
+        for(size_t i = 0; i < kN; i++)
+        {
+            buf[i] = std::complex<double>(x[start + i] * win[i], 0.0);
+            e += std::norm(buf[i]);
+        }
+        if(e <= 1e-30)
+            continue;
+        Fft(buf);
+        for(size_t b = b0; b < b1; b++)
+            psd[b - b0] += std::norm(buf[b]) / e;
+    }
+    std::vector<double> ratios;
+    for(size_t b = 0; b < psd.size(); b++)
+    {
+        const double        fc = static_cast<double>(b + b0) * sample_rate / kN;
+        std::vector<double> near;
+        for(size_t k = 0; k < psd.size(); k++)
+        {
+            const double f = static_cast<double>(k + b0) * sample_rate / kN;
+            if(f > fc / 1.12246 && f < fc * 1.12246)
+                near.push_back(psd[k]);
+        }
+        std::nth_element(near.begin(), near.begin() + static_cast<long>(near.size() / 2), near.end());
+        const double med = near[near.size() / 2];
+        if(med > 0.0)
+            ratios.push_back(psd[b] / med);
+    }
+    if(ratios.empty())
+        return 0.0;
+    std::sort(ratios.begin(), ratios.end());
+    return 10.0 * std::log10(ratios[static_cast<size_t>(0.99 * static_cast<double>(ratios.size() - 1))]);
+}
 } // namespace harness

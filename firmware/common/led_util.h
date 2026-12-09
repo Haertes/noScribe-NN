@@ -56,6 +56,31 @@ inline Rgb LevelColor(float peak)
     return kRed;
 }
 
+// Modulation LED: colour by kind (sine LFOs blue, random motion amber,
+// blending to white as the shimmer comes in), brightness by depth and by the
+// modulation itself. `led_phase` already runs slower at fast speed; the
+// random motion is shown directly unless it is too fast to see.
+//   kind: 0 off, 1 sine, 2 random, 3 random + shimmer
+inline Rgb ModulationColor(int kind, float amount, float shimmer, float signal, float led_phase,
+                           bool fast)
+{
+    if(kind == 0)
+        return kOff;
+    const float depth = 0.3f + 0.7f * std::sqrt(Clamp01(amount));
+    float       wave;
+    if(kind == 1 || fast)
+        wave = 0.5f - 0.5f * std::cos(6.2831853f * led_phase);
+    else
+        wave = 0.5f + 0.5f * signal;
+    const float k = depth * (0.15f + 0.85f * Clamp01(wave));
+    if(kind == 1)
+        return Scale(kBlue, k);
+    const float w = Clamp01(shimmer);
+    const Rgb   c{kAmber.r + (1.f - kAmber.r) * w, kAmber.g + (1.f - kAmber.g) * w,
+                kAmber.b + (1.f - kAmber.b) * w};
+    return Scale(c, k);
+}
+
 // Four-LED bar graph for a value 0..1 (e.g. CPU load). LED i covers the range
 // [i/4, (i+1)/4). Colour: green below 50 %, yellow below 75 %, red above.
 inline Rgb BarSegment(float value, int led_index)

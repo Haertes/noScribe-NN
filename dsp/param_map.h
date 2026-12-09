@@ -283,6 +283,51 @@ inline TiltGains TiltToGains(float amount)
             std::pow(10.f, comp / 20.f)};
 }
 
+// ------------------------------------------------------- Depth / Speed ----
+// Depth is bipolar around 12:00 (dead zone = exactly no modulation):
+//   left : cyclic  – one sine LFO per loop, phases spread, rates detuned
+//   right: random  – smooth random motion per loop (ergodic), reaching full
+//          at kShimmerStart; beyond that the octave shimmer fades in
+//          (knob ~0.91 .. 1).
+// The modulation amounts follow a square law (fine control near the centre);
+// the shimmer rises linearly so its short zone is evenly playable. The depth is a
+// peak pitch deviation, so the three speeds bend pitch comparably; the
+// excursion in samples is PD * sr / (2 pi f) and capped at kModCapShare of
+// each loop's delay.
+constexpr float kModDeadZone   = 0.03f;
+constexpr float kModPdCyclic   = 0.010f; // +-17 cents at fully CCW
+constexpr float kModPdRandom   = 0.016f; // +-27 cents peak at kShimmerStart
+constexpr float kShimmerStart  = 0.8f;   // share of the right travel
+constexpr float kShimmerGain   = 0.32f;  // shimmer feedback into the loop at fully CW
+constexpr float kModCapShare   = 0.3f;
+// Speed switch: slow / medium / fast.
+constexpr float kModRateHz[3] = {0.5f, 7.f, 45.f};
+
+struct ModAmounts
+{
+    float cyclic;  // 0..1
+    float random;  // 0..1
+    float shimmer; // 0..1
+};
+
+inline ModAmounts DepthToAmounts(float depth)
+{
+    const float c = Clamp(depth, 0.f, 1.f) - 0.5f;
+    const float a = (std::fabs(c) - kModDeadZone) / (0.5f - kModDeadZone);
+    if(a <= 0.f)
+        return {0.f, 0.f, 0.f};
+    if(c < 0.f)
+        return {a * a, 0.f, 0.f};
+    const float r  = Clamp(a / kShimmerStart, 0.f, 1.f);
+    const float sh = Clamp((a - kShimmerStart) / (1.f - kShimmerStart), 0.f, 1.f);
+    return {0.f, r * r, sh};
+}
+
+inline float ModRateHz(int speed)
+{
+    return kModRateHz[speed < 0 ? 0 : (speed > 2 ? 2 : speed)];
+}
+
 // ----------------------------------------------------------------- Mix ----
 inline void EqualPowerMix(float mix, float& dry_gain, float& wet_gain)
 {

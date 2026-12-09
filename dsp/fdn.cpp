@@ -72,6 +72,8 @@ bool Fdn::Init(Arena& arena, float sample_rate)
         aps_[i].Init(ap, kApSize);
         dc_[i].Init(kDcHz, sample_rate);
     }
+    if(!shimmer_.Init(arena, sample_rate))
+        return false;
     sr_ = sample_rate;
     agc_.Init(sample_rate, kAgcAttackMs, kAgcRelMs, kAgcRms);
     ResetState();
@@ -89,6 +91,8 @@ void Fdn::ResetState()
         glide_lp_[i] = 0.f;
     }
     agc_.Reset();
+    shimmer_.Reset();
+    shimmer_gain_ = 0.f;
     agc_min_     = 1.f;
     first_block_ = true;
 }
@@ -109,7 +113,8 @@ void Fdn::Process(const float*      in_l,
                   float*            wet_l,
                   float*            wet_r,
                   size_t            n,
-                  const FdnTargets& t)
+                  const FdnTargets& t,
+                  const float (*mod)[kLines])
 {
     if(n == 0)
         return;
@@ -128,6 +133,7 @@ void Fdn::Process(const float*      in_l,
         mean_len_   = t.mean_length;
         damp_coeff_ = coeff_end;
         ap_gain_    = t.ap_gain;
+        shimmer_gain_ = t.shimmer;
         for(int i = 0; i < kLines; i++)
         {
             g_lo_[i] = lo_end[i];
@@ -140,6 +146,8 @@ void Fdn::Process(const float*      in_l,
     const float len_step   = (t.mean_length - mean_len_) * inv_n;
     const float coeff_step = (coeff_end - damp_coeff_) * inv_n;
     const float ap_step    = (t.ap_gain - ap_gain_) * inv_n;
+    const float sh_step    = (t.shimmer - shimmer_gain_) * inv_n;
+    const bool  shimmer_on = t.shimmer > 0.f || shimmer_gain_ > 0.f;
 
     // Shrink speed of the longest line, normalised to the slew limit.
     const float shrink  = Clamp(-len_step * kRatios[kLines - 1] / (0.5f), 0.f, 1.f);
@@ -160,6 +168,7 @@ void Fdn::Process(const float*      in_l,
     float len     = mean_len_;
     float coeff   = damp_coeff_;
     float ap_gain = ap_gain_;
+    float sh_gain = shimmer_gain_;
     float agc_min = 1.f;
 
     for(size_t s = 0; s < n; s++)
@@ -167,17 +176,35 @@ void Fdn::Process(const float*      in_l,
         len += len_step;
         coeff += coeff_step;
         ap_gain += ap_step;
+        sh_gain += sh_step;
+
+        float rd[kLines];
+        if(mod != nullptr)
+        {
+            // The modulator caps its excursion well inside every line; the
+            // floor only guards the interpolator's valid range.
+            for(int i = 0; i < kLines; i++)
+            {
+                const float di = line_share[i] * len + mod[s][i];
+                rd[i]          = di > 3.f ? di : 3.f;
+            }
+        }
+        else
+        {
+            for(int i = 0; i < kLines; i++)
+                rd[i] = line_share[i] * len;
+        }
 
         float y[kLines];
         if(interp_ == Interp::kLagrange6)
         {
             for(int i = 0; i < kLines; i++)
-                y[i] = lines_[i].ReadLagrange6(line_share[i] * len);
+                y[i] = lines_[i].ReadLagrange6(rd[i]);
         }
         else
         {
             for(int i = 0; i < kLines; i++)
-                y[i] = lines_[i].ReadHermite(line_share[i] * len);
+                y[i] = lines_[i].ReadHermite(rd[i]);
         }
 
         float wl = 0.f, wr = 0.f, power = 0.f;
@@ -205,8 +232,18 @@ void Fdn::Process(const float*      in_l,
 
         Hadamard8(z);
 
-        const float xl = kInputGain * in_l[s];
-        const float xr = kInputGain * in_r[s];
+        float xl = kInputGain * in_l[s];
+        float xr = kInputGain * in_r[s];
+        {
+            // Octave-up copy of the tail, fed back like a second input.
+            float sl = wl, sr = wr;
+            shimmer_.Process(sl, sr, shimmer_on);
+            if(shimmer_on)
+            {
+                xl += sh_gain * sl;
+                xr += sh_gain * sr;
+            }
+        }
         for(int i = 0; i < kLines; i++)
         {
             const float v = kInvSqrt8 * z[i] + kInL[i] * xl + kInR[i] * xr;
@@ -217,6 +254,7 @@ void Fdn::Process(const float*      in_l,
     mean_len_   = t.mean_length;
     damp_coeff_ = coeff_end;
     ap_gain_    = t.ap_gain;
+    shimmer_gain_ = t.shimmer;
     for(int i = 0; i < kLines; i++)
     {
         g_lo_[i] = lo_end[i];

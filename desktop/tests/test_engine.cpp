@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <random>
 #include <string>
 
@@ -160,6 +161,7 @@ void TestCvJumps()
                                  cur.predelay = u(rng);
                                  cur.tilt   = u(rng);
                                  cur.depth  = u(rng);
+                                 cur.speed  = static_cast<int>(u(rng) * 2.999f);
                                  next += 0.05;
                              }
                              c = cur;
@@ -737,6 +739,336 @@ void TestPresets()
     Check(ok, "all presets with a target are within range");
 }
 
+
+// ------------------------------------------------------------------------
+// Modulation (Depth / Speed).
+aether::Controls Modded(float size, float decay, float absorb, float depth, int speed)
+{
+    auto c  = WetOnly(size, decay, absorb);
+    c.depth = depth;
+    c.speed = speed;
+    return c;
+}
+
+// Largest |offset[s+1] - offset[s]| over all loops = peak pitch deviation
+// (ratio), and the largest |offset|.
+struct ModRun
+{
+    double max_dev = 0.0;
+    double max_abs = 0.0;
+};
+
+ModRun RunModulator(aether::Modulator& m, double seconds, size_t block,
+                    const std::function<void(double, aether::ModTargets&)>& targets)
+{
+    constexpr int L = aether::Modulator::kLines;
+    ModRun        r;
+    float         buf[128][L];
+    float         last[L] = {};
+    bool          have    = false;
+    const size_t  total   = Frames(seconds);
+    aether::ModTargets t;
+    for(size_t pos = 0; pos < total; pos += block)
+    {
+        targets(static_cast<double>(pos) / kSr, t);
+        m.Process(block, t, buf);
+        for(size_t s = 0; s < block; s++)
+        {
+            for(int i = 0; i < L; i++)
+            {
+                if(have)
+                    r.max_dev = std::max(r.max_dev, static_cast<double>(std::fabs(buf[s][i] - last[i])));
+                r.max_abs = std::max(r.max_abs, static_cast<double>(std::fabs(buf[s][i])));
+                last[i]   = buf[s][i];
+            }
+            have = true;
+        }
+    }
+    return r;
+}
+
+void TestModulation()
+{
+    namespace pm = aether::params;
+    std::printf("Modulator: peak pitch deviation (max offset change per sample) at full depth\n");
+    bool ok = true;
+    for(int sp = 0; sp < 3; sp++)
+    {
+        for(int kind = 0; kind < 2; kind++)
+        {
+            aether::Modulator m;
+            m.Init(kSr);
+            const float pd  = kind == 0 ? pm::kModPdCyclic : pm::kModPdRandom;
+            const auto  res = RunModulator(m, 8.0, 48, [&](double, aether::ModTargets& t) {
+                t.cyclic_pd = kind == 0 ? pd : 0.f;
+                t.random_pd = kind == 1 ? pd : 0.f;
+                t.rate_hz   = pm::ModRateHz(sp);
+                for(auto& c : t.cap)
+                    c = 1e6f;
+            });
+            const double lo = kind == 0 ? 0.95 : 0.6;
+            const bool   in = res.max_dev <= 1.01 * pd && res.max_dev >= lo * pd;
+            ok              = ok && in;
+            std::printf("  %-6s %5.1f Hz %-6s: %.4f (nominal %.4f), excursion %.1f samples%s\n",
+                        sp == 0 ? "slow" : (sp == 1 ? "medium" : "fast"), pm::ModRateHz(sp),
+                        kind == 0 ? "sine" : "random", res.max_dev, pd, res.max_abs, in ? "" : "  <--");
+        }
+    }
+    Check(ok, "pitch deviation reaches but never exceeds the nominal value");
+
+    {
+        aether::Modulator m;
+        m.Init(kSr);
+        const auto res = RunModulator(m, 4.0, 48, [](double, aether::ModTargets& t) {
+            t.random_pd = pm::kModPdRandom;
+            t.rate_hz   = pm::ModRateHz(0);
+            for(auto& c : t.cap)
+                c = 10.f;
+        });
+        char msg[128];
+        std::snprintf(msg, sizeof msg, "cap 10 samples (tiny room, slow random): largest excursion %.3f",
+                      res.max_abs);
+        Check(res.max_abs <= 10.0001, msg);
+    }
+    {
+        // Speed switching every 0.4 s and Depth jumping between the extremes:
+        // the glides may add at most a fraction of the modulation itself.
+        double worst_c = 0.0, worst_r = 0.0, worst_d = 0.0;
+        for(int kind = 0; kind < 2; kind++)
+        {
+            aether::Modulator m;
+            m.Init(kSr);
+            const auto res = RunModulator(m, 8.0, 32, [&](double t, aether::ModTargets& mt) {
+                const int k = static_cast<int>(t / 0.4);
+                mt.rate_hz  = pm::ModRateHz((k * 2) % 3); // 0, 2, 1, 0, 2, ...
+                mt.cyclic_pd = kind == 0 ? pm::kModPdCyclic : 0.f;
+                mt.random_pd = kind == 1 ? pm::kModPdRandom : 0.f;
+                for(auto& c : mt.cap)
+                    c = 1e6f;
+            });
+            (kind == 0 ? worst_c : worst_r) = res.max_dev;
+        }
+        {
+            aether::Modulator m;
+            m.Init(kSr);
+            const auto res = RunModulator(m, 8.0, 32, [&](double t, aether::ModTargets& mt) {
+                const bool on = (static_cast<int>(t / 0.7) % 2) != 0;
+                mt.rate_hz    = pm::ModRateHz(0);
+                mt.random_pd  = on ? pm::kModPdRandom : 0.f;
+                mt.cyclic_pd  = on ? 0.f : pm::kModPdCyclic;
+                for(auto& c : mt.cap)
+                    c = 1e6f;
+            });
+            worst_d = res.max_dev;
+        }
+        const double lim_c = pm::kModPdCyclic * (1.0 + 2.0 / (2.0 * 3.14159265)) * 1.07;
+        const double lim_r = pm::kModPdRandom * (1.0 + 2.0 / 3.0) * 1.07;
+        const double lim_d = pm::kModPdRandom + 0.0107;
+        char         msg[200];
+        std::snprintf(msg, sizeof msg,
+                      "Speed switching: sine %.4f (< %.4f), random %.4f (< %.4f); "
+                      "Depth sine <-> random at slow speed: %.4f (< %.4f)",
+                      worst_c, lim_c, worst_r, lim_r, worst_d, lim_d);
+        Check(worst_c < lim_c && worst_r < lim_r && worst_d < lim_d, msg);
+    }
+
+    std::printf("Engine with modulation\n");
+    {
+        // Centre dead zone: no modulation at all, bit-exact.
+        const auto burst = MakeWhiteNoise(kSr, 0.5f, -20.f, 21);
+        auto       b1    = MakeEngine(kSr);
+        auto       b2    = MakeEngine(kSr);
+        const auto o1    = Run(*b1.engine, burst.audio, Frames(3), Static(Modded(0.6f, 0.7f, 0.3f, 0.5f, 0)), kSr);
+        const auto o2    = Run(*b2.engine, burst.audio, Frames(3), Static(Modded(0.6f, 0.7f, 0.3f, 0.52f, 2)), kSr);
+        double     diff  = 0.0;
+        for(size_t i = 0; i < o1.l.size(); i++)
+            diff = std::max(diff, static_cast<double>(std::fabs(o1.l[i] - o2.l[i])));
+        char msg[128];
+        std::snprintf(msg, sizeof msg, "Depth 0.50 vs 0.52 (dead zone): max difference %.1e", diff);
+        Check(diff == 0.0, msg);
+    }
+    {
+        // T60 unchanged by modulation (1 kHz octave).
+        double worst = 0.0;
+        for(float s : {0.5f, 0.9f})
+        {
+            for(float dp : {0.f, 0.92f})
+            {
+                for(int sp : {0, 1, 2})
+                {
+                    const float mean_len = pm::SizeToMeanLength(s, kSr);
+                    const float nominal  = pm::NominalT60(0.6f, mean_len, kSr);
+                    auto        box      = MakeEngine(kSr);
+                    const auto  out = Run(*box.engine, MakeImpulse(kSr).audio, Frames(0.3 + 1.1 * nominal),
+                                          Static(Modded(s, 0.6f, 0.f, dp, sp)), kSr);
+                    const double t  = BandT60(out, kSr, Frames(0.05), 1000.0);
+                    worst           = std::max(worst, std::fabs(t - nominal) / nominal);
+                }
+            }
+        }
+        char msg[128];
+        std::snprintf(msg, sizeof msg, "1 kHz T60 with full sine / random modulation: worst error %.1f %% (< 10)",
+                      100.0 * worst);
+        Check(worst < 0.10, msg);
+    }
+    {
+        // Held tails keep their level under modulation.
+        double worst = 0.0;
+        for(float dp : {0.1f, 0.9f})
+        {
+            auto       box   = MakeEngine(kSr);
+            const auto burst = MakeWhiteNoise(kSr, 0.3f, -20.f, 11);
+            const auto out = Run(*box.engine, burst.audio, Frames(13), Static(Modded(0.5f, 0.91f, 0.f, dp, 1)), kSr);
+            for(double hz : {250.0, 1000.0})
+            {
+                const auto   b  = BandPass(out, kSr, hz);
+                const double e1 = Rms(b.l, Frames(2), Frames(3)) + Rms(b.r, Frames(2), Frames(3));
+                const double e2 = Rms(b.l, Frames(12), Frames(13)) + Rms(b.r, Frames(12), Frames(13));
+                worst           = std::max(worst, std::fabs(ToDb(e2 / e1)));
+            }
+        }
+        char msg[128];
+        std::snprintf(msg, sizeof msg, "hold (Decay 0.91) with modulation: 250 Hz / 1 kHz change %.2f dB over 10 s (< 1)",
+                      worst);
+        Check(worst < 1.0, msg);
+    }
+    {
+        // Metallic ringing: modulation smears long-lived single modes. The
+        // late tail's averaged spectrum gets smoother (white noise: ~1.1 dB).
+        std::printf("  late-tail spectral peakiness 0.5-3 s (dB): none / sine medium / random medium / random slow / random fast\n");
+        bool better = true;
+        for(float s : {0.1f, 0.3f, 0.6f, 0.9f})
+        {
+            double      p[5];
+            const float depths[5] = {0.5f, 0.15f, 0.85f, 0.85f, 0.85f};
+            const int   speeds[5] = {1, 1, 1, 0, 2};
+            for(int k = 0; k < 5; k++)
+            {
+                auto       box = MakeEngine(kSr);
+                const auto out = Run(*box.engine, MakeImpulse(kSr).audio, Frames(3),
+                                     Static(Modded(s, 0.7f, 0.3f, depths[k], speeds[k])), kSr);
+                p[k]           = TailPeakinessDb(out.l, kSr, Frames(0.5), Frames(3));
+            }
+            std::printf("    size %.1f: %5.1f / %4.1f / %4.1f / %4.1f / %4.1f\n", s, p[0], p[1], p[2], p[3], p[4]);
+            for(int k = 1; k < 5; k++)
+                better = better && p[k] <= p[0] + 0.3;
+            if(s < 0.7f)
+                better = better && p[1] < p[0] - 1.5 && p[2] < p[0] - 1.5 && p[3] < p[0] - 1.5;
+        }
+        Check(better, "modulation never adds peaks; sine/random (medium, slow) remove > 1.5 dB up to size 0.6");
+    }
+    {
+        double worst = 0.0;
+        for(float dp : {0.f, 0.9f})
+        {
+            auto         box = MakeEngine(kSr);
+            const auto   out = Run(*box.engine, MakeImpulse(kSr).audio, Frames(3),
+                                   Static(Modded(0.7f, 0.6f, 0.3f, dp, 1)), kSr);
+            worst = std::max(worst, std::fabs(Correlation(out.l, out.r, Frames(0.15), Frames(2.5))));
+        }
+        char msg[128];
+        std::snprintf(msg, sizeof msg, "stereo tail with modulation: |L/R correlation| %.3f (< 0.3)", worst);
+        Check(worst < 0.3, msg);
+    }
+    {
+        // Depth and Speed moves on a sustained sine: glides, no clicks.
+        const auto sine = MakeSine(kSr, 440.f, 12.f, -24.f);
+        auto       box  = MakeEngine(kSr);
+        const auto out  = Run(*box.engine, sine.audio, Frames(12),
+                              [](double t, aether::Controls& c) {
+                                  c = Modded(0.5f, 0.7f, 0.3f, 0.5f, 1);
+                                  if(t < 4.0)
+                                      c.depth = (static_cast<int>(t / 0.5) % 2) ? 1.f : 0.f;
+                                  else if(t < 8.0)
+                                  {
+                                      c.depth = 0.05f;
+                                      c.speed = static_cast<int>(t / 0.4) % 3;
+                                  }
+                                  else
+                                  {
+                                      c.depth = 0.84f;
+                                      c.speed = static_cast<int>(t / 0.4) % 3;
+                                  }
+                              },
+                              kSr);
+        const double click = std::max(MaxClickScore(out.l, kSr, Frames(0.5), Frames(12)),
+                                      MaxClickScore(out.r, kSr, Frames(0.5), Frames(12)));
+        char         msg[128];
+        std::snprintf(msg, sizeof msg, "Depth jumps 0 <-> 1 and Speed switching: impulsiveness %.1f (< 6)", click);
+        Check(click < 6.0 && AllFinite(out), msg);
+    }
+    {
+        // Extremes with full modulation (tiny rooms hit the excursion cap).
+        bool   fin = true;
+        double pk  = 0.0;
+        for(float s : {0.f, 1.f})
+            for(float d : {0.91f, 1.f})
+                for(float dp : {0.f, 1.f})
+                    for(int sp : {0, 2})
+                    {
+                        auto       box   = MakeEngine(kSr);
+                        const auto burst = MakeWhiteNoise(kSr, 1.f, 0.f, 3);
+                        const auto out   = Run(*box.engine, burst.audio, Frames(6),
+                                               Static(Modded(s, d, 0.f, dp, sp)), kSr);
+                        fin              = fin && AllFinite(out) && box.engine->GetTelemetry().faults == 0;
+                        pk               = std::max({pk, Peak(out.l), Peak(out.r)});
+                    }
+        char msg[128];
+        std::snprintf(msg, sizeof msg, "size/decay/depth/speed corners: finite, no faults, peak %.3f (<= 0.944)", pk);
+        Check(fin && pk <= 0.9441, msg);
+    }
+}
+
+// Shimmer: octave-up voice fed back into the loop at the end of the Depth travel.
+void TestShimmer()
+{
+    std::printf("Shimmer (Depth > 0.91): octave cascade, bounded on hold and bloom\n");
+    {
+        // A 440 Hz tone: the shimmer adds a falling cascade of octaves.
+        auto tone = MakeSine(kSr, 440.f, 0.5f, -12.f);
+        const auto run = [&](float depth) {
+            auto box = MakeEngine(kSr);
+            return Run(*box.engine, tone.audio, Frames(5), Static(Modded(0.9f, 0.7f, 0.3f, depth, 1)), kSr);
+        };
+        const auto off = run(0.88f), on = run(1.f);
+        auto band = [&](const StereoBuffer& b, double hz) {
+            const auto x = BandPass(b, kSr, hz);
+            return ToDb(Rms(x.l, Frames(1), Frames(4)) + Rms(x.r, Frames(1), Frames(4)));
+        };
+        double rel_on[4], rel_off[4];
+        for(int k = 0; k < 4; k++)
+        {
+            const double hz = 880.0 * (1 << k);
+            rel_on[k]       = band(on, hz) - band(on, 440.0);
+            rel_off[k]      = band(off, hz) - band(off, 440.0);
+        }
+        std::printf("  octaves re. 440 Hz, depth 0.88 (none): %+.0f / %+.0f / %+.0f / %+.0f dB\n", rel_off[0],
+                    rel_off[1], rel_off[2], rel_off[3]);
+        std::printf("  octaves re. 440 Hz, depth 1.00       : %+.0f / %+.0f / %+.0f / %+.0f dB\n", rel_on[0],
+                    rel_on[1], rel_on[2], rel_on[3]);
+        const bool falling = rel_on[0] > rel_on[1] && rel_on[1] > rel_on[2] && rel_on[2] > rel_on[3];
+        Check(rel_on[0] > -10.0 && rel_on[1] > -20.0 && rel_off[0] < -12.0 && falling && AllFinite(on),
+              "880 Hz within 10 dB and 1760 Hz within 20 dB of the tone, each octave weaker; none without shimmer");
+    }
+    for(float d : {0.7f, 0.91f, 1.f})
+    {
+        for(float s : {0.3f, 1.f})
+        {
+            auto       box   = MakeEngine(kSr);
+            const auto burst = MakeWhiteNoise(kSr, 0.5f, -6.f, 13);
+            const auto out   = Run(*box.engine, burst.audio, Frames(30), Static(Modded(s, d, 0.f, 1.f, 1)), kSr);
+            const double r1  = Rms(out.l, Frames(20), Frames(25));
+            const double r2  = Rms(out.l, Frames(25), Frames(30));
+            const double pk  = std::max(Peak(out.l), Peak(out.r));
+            const bool   hold = d > 0.9f;
+            char         msg[160];
+            std::snprintf(msg, sizeof msg, "size %.1f decay %.2f: level %.1f dBFS, drift %+.2f dB, peak %.3f",
+                          s, d, ToDb(r2), hold ? ToDb(r2 / r1) : 0.0, pk);
+            Check(AllFinite(out) && pk <= 0.9441 && (!hold || std::fabs(ToDb(r2 / r1)) < 2.0), msg);
+        }
+    }
+}
+
 struct Entry
 {
     const char* name;
@@ -751,8 +1083,8 @@ const Entry kTests[] = {{"t60", TestT60},           {"hold", TestHold},
                         {"absorb", TestAbsorbT60},  {"absorbhold", TestAbsorbHold},
                         {"diffusion", TestDiffusion}, {"ringing", TestRinging},
                         {"predelay", TestPreDelay}, {"tilt", TestTilt},
-                        {"limiter", TestLimiter},
-                        {"presets", TestPresets}};
+                        {"limiter", TestLimiter},   {"modulation", TestModulation},
+                        {"shimmer", TestShimmer},   {"presets", TestPresets}};
 } // namespace
 
 int main(int argc, char** argv)

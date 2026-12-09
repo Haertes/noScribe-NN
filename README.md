@@ -11,8 +11,10 @@ Selbstoszillation und Drones. Bedient wird alles über Regler.
 > **Status:** in Entwicklung. Fertig: Schritt 1 (Hardware-Test), Schritt 2
 > (FDN-Kern mit Size und Decay inkl. Hold und Bloom, Mix) und Schritt 3
 > (Absorb: Diffusion, Dämpfung, Eingangsdiffusor, frühe Reflexionen) und
-> Schritt 4 (Pre-Delay) und Schritt 5 (Tilt, Ausgangslimiter). Modulation,
-> Reverse und die Charaktermodi folgen. Das vollständige Handbuch entsteht in Schritt 9.
+> Schritt 4 (Pre-Delay), Schritt 5 (Tilt, Ausgangslimiter) und Schritt 6
+> (Modulation: Sinus-Chorus, Zufallsbewegung, Oktav-Shimmer, drei Tempi,
+> Modulations-LED). Reverse und die Charaktermodi folgen. Das vollständige
+> Handbuch entsteht in Schritt 9.
 
 ## Inspiration
 

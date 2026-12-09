@@ -13,6 +13,7 @@ constexpr float  kDecaySmoothHz = 10.f;
 constexpr float  kMixSmoothHz   = 20.f;
 constexpr float  kAbsorbSmoothHz = 10.f;
 constexpr float  kTiltSmoothHz   = 15.f;
+constexpr float  kDepthSmoothHz  = 10.f;
 constexpr float  kFadeInSec     = 0.05f;
 constexpr size_t kClearChunk    = 8192; // floats per block while recovering
 
@@ -54,6 +55,7 @@ bool Engine::Init(float sample_rate, float* memory, size_t memory_floats)
         t.Init(params::kTiltLowHz, params::kTiltHighHz, sample_rate);
         t.Reset();
     }
+    mod_.Init(sample_rate);
     limiter_.Init(sample_rate, params::kLimThreshold, params::kLimAttackMs, params::kLimReleaseMs);
     limiter_.Reset();
     first_    = true;
@@ -99,6 +101,7 @@ void Engine::ProcessChunk(const float*    in_l,
         mix_smooth_.Reset(c.mix);
         absorb_smooth_.Reset(c.absorb);
         tilt_smooth_.Reset(c.tilt);
+        depth_smooth_.Reset(c.depth);
         const auto tg = params::TiltToGains(params::TiltAmount(c.tilt));
         tilt_lo_ramp_.Reset(tg.low_minus1);
         tilt_hi_ramp_.Reset(tg.high_minus1);
@@ -121,6 +124,7 @@ void Engine::ProcessChunk(const float*    in_l,
     const float absorb
         = absorb_smooth_.Process(c.absorb, OnePoleCoeff(kAbsorbSmoothHz, dt));
     const float tilt = tilt_smooth_.Process(c.tilt, OnePoleCoeff(kTiltSmoothHz, dt));
+    const float depth = depth_smooth_.Process(c.depth, OnePoleCoeff(kDepthSmoothHz, dt));
 
     // Size and Pre-Delay glide: velocity- and acceleration-limited (see
     // param_map.h), so the pitch bends smoothly instead of jumping.
@@ -136,6 +140,20 @@ void Engine::ProcessChunk(const float*    in_l,
     ft.db_hi       = rates.hi;
     ft.damp_hz     = params::DampCornerHz(damping);
     ft.ap_gain     = params::kLoopApGainMax * diffusion;
+
+    // Modulation: pitch deviations from Depth, excursions capped per loop.
+    const auto ma = params::DepthToAmounts(depth);
+    ModTargets mt;
+    mt.cyclic_pd = params::kModPdCyclic * ma.cyclic;
+    mt.random_pd = params::kModPdRandom * ma.random;
+    mt.rate_hz   = params::ModRateHz(c.speed);
+    for(int i = 0; i < Fdn::kLines; i++)
+        mt.cap[i] = params::kModCapShare * Fdn::kRatios[i] * (1.f - Fdn::kApShare[i]) * mean_len_;
+    ft.shimmer = params::kShimmerGain * ma.shimmer;
+    tele_.mod_kind   = ma.shimmer > 0.f ? 3 : (ma.random > 0.f ? 2 : (ma.cyclic > 0.f ? 1 : 0));
+    tele_.mod_amount = ma.cyclic > ma.random ? ma.cyclic : ma.random;
+    tele_.shimmer    = ma.shimmer;
+    tele_.mod_speed  = c.speed;
     fdn_.SetLoopHighpass(params::LoopHighpassHz(decay));
 
     float dry_g, wet_g;
@@ -167,6 +185,7 @@ void Engine::ProcessChunk(const float*    in_l,
             predelay_.Reset();
             diffuser_.Reset();
             er_.Reset();
+            mod_.Reset();
             for(auto& t : tilt_)
                 t.Reset();
             for(auto& dc : in_dc_)
@@ -222,7 +241,10 @@ void Engine::ProcessChunk(const float*    in_l,
                       params::kInputApGainMax * diffusion);
     er_.Process(fdn_in_l_, fdn_in_r_, er_l_, er_r_, n, mean_len_, ft.damp_hz,
                 std::pow(params::DampHfRatio(damping), params::kErHfRatioExp));
-    fdn_.Process(fdn_in_l_, fdn_in_r_, wet_l_, wet_r_, n, ft);
+    mod_.Process(n, mt, mod_buf_);
+    fdn_.Process(fdn_in_l_, fdn_in_r_, wet_l_, wet_r_, n, ft, mod_buf_);
+    tele_.mod_signal = mod_.Signal0();
+    tele_.mod_led    = mod_.LedPhase();
 
     float pk_l = 0.f, pk_r = 0.f;
     bool  ok   = IsFinite(fdn_.LoopRms());

@@ -82,4 +82,11 @@ struct RingingStats
 };
 RingingStats Ringing(const std::vector<float>& ir, int sample_rate, double lo_hz = 200.0,
                      double hi_hz = 8000.0);
+// Peakiness of the averaged (Welch) spectrum of a tail segment: 99th
+// percentile of bin power over the median of its 1/3 octave, in dB. A dense,
+// smooth tail stays near the statistical floor; long-lived single modes
+// (metallic ringing) stand out as peaks. Unlike Ringing() this stays valid
+// when modulation moves modes between bins.
+double TailPeakinessDb(const std::vector<float>& x, int sample_rate, size_t from, size_t to,
+                       double lo_hz = 200.0, double hi_hz = 8000.0);
 } // namespace harness

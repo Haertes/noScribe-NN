@@ -13,6 +13,7 @@
 #include "fdn.h"
 #include "predelay.h"
 #include "loop_dynamics.h"
+#include "modulation.h"
 #include "smoother.h"
 
 namespace aether
@@ -26,8 +27,8 @@ struct Controls
     float predelay = 0.f;  // 7..500 ms, exponential
     float absorb   = 0.f;  // 0..0.3 diffusion, 0.3..1 damping
     float tilt     = 0.5f; // bipolar, 0.5 = flat
-    float depth    = 0.5f; // step 6, 0.5 = no modulation
-    int   speed     = 0;   // step 6: 0 slow, 1 medium, 2 fast
+    float depth    = 0.5f; // bipolar, 0.5 = no modulation; left sine, right random/shimmer
+    int   speed     = 1;   // 0 slow, 1 medium, 2 fast
     int   character = 0;   // step 8: 0 clean, 1 warm, 2 drive
     bool  reverse   = false; // step 7
 };
@@ -40,6 +41,12 @@ struct Telemetry
     float    limiter_gain = 1.f;        // < 1 when the output limiter works (block minimum)
     float    t60          = 0.f;        // nominal T60 below the damping corner (s), INFINITY on hold
     float    t60_hf       = 0.f;        // ... above the damping corner
+    int      mod_kind     = 0;          // 0 off, 1 cyclic, 2 random, 3 random + shimmer
+    float    mod_amount   = 0.f;        // 0..1 (cyclic or random amount)
+    float    shimmer      = 0.f;        // 0..1
+    float    mod_signal   = 0.f;        // LFO / random signal of loop 0, -1..1
+    float    mod_led      = 0.f;        // LED phase 0..1 (divided down at fast speed)
+    int      mod_speed    = 1;          // 0 slow, 1 medium, 2 fast
     uint32_t faults       = 0;          // number of NaN/Inf recoveries
     bool     recovering   = false;
 };
@@ -88,6 +95,7 @@ class Engine
     PreDelay         predelay_;
     InputDiffuser    diffuser_;
     EarlyReflections er_;
+    Modulator        mod_;
 
     DynamicSmoother size_smooth_;
     DynamicSmoother predelay_smooth_;
@@ -97,6 +105,7 @@ class Engine
     OnePole         mix_smooth_;
     OnePole         absorb_smooth_;
     OnePole         tilt_smooth_;
+    OnePole         depth_smooth_;
     Ramp            dry_ramp_;
     Ramp            wet_ramp_;
     Ramp            er_ramp_;
@@ -121,6 +130,7 @@ class Engine
     float fdn_in_r_[kMaxBlock];
     float er_l_[kMaxBlock];
     float er_r_[kMaxBlock];
+    float mod_buf_[kMaxBlock][Fdn::kLines];
 
     Telemetry tele_;
 };

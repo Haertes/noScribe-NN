@@ -3,6 +3,55 @@
 Zu jedem Entwicklungsschritt: welche Dateien anhören und worauf achten.
 Die Dateien erzeugt `build/desktop/aether_render` in `renders/`.
 
+## Schritt 6: Modulation (Depth, Speed, Shimmer)
+
+Neu: Depth (Index-Poti, bipolar, Mitte = exakt aus) und das Modulationstempo
+(Schalter BND/LRP/JMP = langsam 0,5 Hz / mittel 7 Hz / schnell 45 Hz).
+
+- **Links von der Mitte:** Jede der 8 Leitungen hat einen eigenen Sinus-LFO
+  mit eigener Phase und um ±5 % verstimmter Rate. Das ergibt einen
+  Mehrphasen-Chorus ohne gemeinsames Schweben. Voll links: ±17 Cent.
+- **Rechts von der Mitte:** weiche Zufallsbewegung je Leitung; der Raum
+  „atmet“ und wandert. Voll bei etwa 2:30 Uhr: ±27 Cent.
+- **Letzte 20 % rechts (ab etwa 2:30 Uhr):** Der Oktav-Shimmer blendet linear
+  ein. Ein Tonhöhenschieber (+12 Halbtöne) in der Rückkopplung lässt jeden
+  Durchlauf eine Oktave höher klingen, jede Oktave leiser als die vorige.
+
+Die Tonhöhenschwankung ist bei allen drei Tempi gleich groß; beim schnellen
+Tempo sind die Auslenkungen also winzig („Glätten“), beim langsamen groß. Die
+Auslenkung ist auf 30 % jeder Leitung begrenzt, damit winzige Räume
+funktionieren. Tempo-Wechsel und Depth-Sprünge gleiten, die zusätzliche
+Tonhöhenänderung beim Umschalten bleibt unter der Modulation selbst.
+
+Mod-LED (LED 1): blau = Sinus, bernstein = Zufall, mit Shimmer zunehmend
+weiß. Die Helligkeit folgt der Modulation; beim schnellen Tempo blinkt sie
+mit 1/16 der Rate, damit man es sieht.
+
+| Datei | Worauf achten |
+|---|---|
+| `demos/mod_small_room.wav` | Kleine Kammer mit Claps, je 4 s: ohne Modulation (metallisch, „Röhre“), Sinus mittel, Zufall mittel, Zufall langsam. Wird der Klang glatter, ohne zu leiern? |
+| `demos/mod_depth_sweep.wav` | Hall mit Melodie: Depth von der Mitte nach ganz links (Chorus), zurück und nach ganz rechts (Zufall, am Ende Shimmer). Wo kippt es ins Leiern? Ist der Einsatz des Shimmers zu früh, zu spät, zu laut? |
+| `demos/mod_speed.wav` | Akkord, je 5 s langsam/mittel/schnell, erst Sinus, dann Zufall. Klingt „schnell“ glättend oder schon rau/körnig? Knackt das Umschalten? |
+| `demos/shimmer.wav` | Shimmer auf einem großen Raum: Die Oktaven bauen sich auf und verklingen. Zu viel Glitzer, zu wenig? Zischelt es oben? |
+| `demos/shimmer_drone.wav` | Ein Akkord in Hold mit Shimmer: endlos steigende Fläche, begrenzt durch AGC und Absorb. |
+| `hall/*.wav`, `ambient/*.wav`, `ambient_fast/*.wav` | Die Presets haben jetzt ihre Modulation aus den Beispiel-Settings (Hall: Depth 0,6 mittel; Ambient: 0,75 mittel bzw. schnell). |
+| `shimmer/*.wav` | Preset Shimmer (Depth voll rechts). |
+
+Messwerte (Tests `modulation`, `shimmer`):
+
+- Spitzen im Spektrum des späten Nachhalls bei Size 0,3 (weißes Rauschen ≈ 1,1 dB):
+  - ohne Modulation 10,4 dB
+  - Sinus mittel 5,3 dB
+  - Zufall mittel 2,9 dB
+  - Zufall langsam 4,0 dB
+- Die T60 bleibt innerhalb von 5 %.
+- Hold-Pegel stabil (< 0,5 dB in 10 s).
+- Shimmer-Oktaven relativ zum Ton: −5 / −14 / −24 / −38 dB.
+
+Im Browser-Hörtest: Preset Shimmer und Akkord; Clap in einer kleinen Kammer
+mit Depth Mitte gegen 10 Uhr und 2 Uhr; Melodie im Hall mit Depth links und
+den drei Tempi.
+
 ## Schritt 5: Tilt und Ausgangslimiter
 
 Neu: Tilt (nur auf dem Hall, letzte Stufe) und ein Stereo-Limiter am Ausgang

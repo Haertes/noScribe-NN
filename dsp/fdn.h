@@ -10,6 +10,9 @@
 //   z_i = SoftKnee(AGC * Shelf_i(DcBlock(y_i)))   bounded, |z_i| <= 1
 //   v   = Hadamard8(z) / sqrt(8)                  orthonormal, lossless
 //   line_i.write(Allpass_i(v_i + b_i * input))    lossless
+// The line reads are modulated per sample (Depth/Speed, see modulation.h),
+// and an octave-up shimmer voice fed from the tail can be mixed into the
+// loop input (the cascade climbs one octave per pass).
 // Shelf_i has the gain g_lo,i below the damping corner and g_hi,i above, both
 // derived from the per-sample decay rates, so all loops decay alike (Jot).
 // Because the saturator output is bounded and everything after it is
@@ -23,6 +26,7 @@
 #include "delay_line.h"
 #include "filters.h"
 #include "loop_dynamics.h"
+#include "modulation.h"
 
 namespace aether
 {
@@ -35,6 +39,7 @@ struct FdnTargets
     float db_hi       = 0.f;   // ... above the corner
     float damp_hz     = 10000.f;
     float ap_gain     = 0.f;   // in-loop allpass gain (diffusion), 0..<1
+    float shimmer     = 0.f;   // shimmer feedback gain, 0 = off
 };
 
 class Fdn
@@ -44,7 +49,10 @@ class Fdn
     static constexpr size_t kLineSize = 32768; // 683 ms per line at 48 kHz
     static constexpr size_t kApSize   = 2048;  // longest allpass ~1510 samples
 
-    static constexpr size_t MemoryFloats() { return kLines * (kLineSize + kApSize) + 2 * kLines * 8; }
+    static constexpr size_t MemoryFloats()
+    {
+        return kLines * (kLineSize + kApSize) + 2 * kLines * 8 + Shimmer::MemoryFloats();
+    }
 
     // Loop lengths relative to the mean length (arithmetic mean = 1). Spread
     // 1:2.5, chosen by a search that penalises near-simple ratios between any
@@ -76,12 +84,14 @@ class Fdn
     // Clears filter and AGC states (the delay memory is cleared via Arena).
     void ResetState();
 
+    // `mod`: per-sample read offsets (samples) per loop, or nullptr.
     void Process(const float*      in_l,
                  const float*      in_r,
                  float*            wet_l,
                  float*            wet_r,
                  size_t            n,
-                 const FdnTargets& targets);
+                 const FdnTargets& targets,
+                 const float (*mod)[kLines] = nullptr);
 
     // Telemetry
     float AgcGainMin() const { return agc_min_; }
@@ -94,6 +104,7 @@ class Fdn
     DcBlocker    dc_[kLines];
     DampingShelf shelf_[kLines];
     LoopAgc      agc_;
+    Shimmer      shimmer_;
     float        g_lo_[kLines]     = {};
     float        g_hi_[kLines]     = {};
     float        glide_lp_[kLines] = {};
@@ -101,6 +112,7 @@ class Fdn
     float        mean_len_         = 0.f;
     float        damp_coeff_       = 0.f;
     float        ap_gain_          = 0.f;
+    float        shimmer_gain_     = 0.f;
     float        agc_min_          = 1.f;
     bool         first_block_      = true;
     Interp       interp_           = Interp::kLagrange6;

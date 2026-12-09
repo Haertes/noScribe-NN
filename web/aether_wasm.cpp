@@ -89,6 +89,11 @@ AV_EXPORT(av_tele) float av_tele(int id)
         case 6: return t.recovering ? 1.f : 0.f;
         case 7: return t.t60_hf;
         case 8: return t.limiter_gain;
+        case 9: return static_cast<float>(t.mod_kind);
+        case 10: return t.mod_amount;
+        case 11: return t.shimmer;
+        case 12: return t.mod_signal;
+        case 13: return t.mod_led;
         default: return 0.f;
     }
 }

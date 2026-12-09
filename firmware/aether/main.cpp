@@ -178,7 +178,9 @@ int main()
             }
             else
             {
-                SetLed(hwmap::kLedModulation, kOff); // step 6
+                SetLed(hwmap::kLedModulation,
+                       ModulationColor(tele.mod_kind, tele.mod_amount, tele.shimmer, tele.mod_signal,
+                                       tele.mod_led, tele.mod_speed == 2));
                 const bool rev = g_reverse_latch || hw.Gate();
                 SetLed(hwmap::kLedReverse, rev ? Scale(kMagenta, 0.6f) : kOff);
                 // Red on both level LEDs while the limiter takes off > 0.5 dB.

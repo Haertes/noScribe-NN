@@ -162,6 +162,66 @@ void RenderDemos(const std::string& dir)
         c.size  = 0.85f;
         c.decay = 0.91f;
     });
+    // Modulation in a small room, 4 s each: none (metallic modes), sine
+    // medium, random medium, random slow. Claps make the ringing audible.
+    Render(dir + "/mod_small_room.wav", Repeat(clap, 1.0, 15.0), 17.0, [](double t, aether::Controls& c) {
+        c        = aether::Controls{};
+        c.mix    = 0.6f;
+        c.size   = 0.25f;
+        c.decay  = 0.65f;
+        c.absorb = 0.3f;
+        const int   k         = static_cast<int>(t / 4.0) % 4;
+        const float depths[4] = {0.5f, 0.15f, 0.85f, 0.85f};
+        const int   speeds[4] = {1, 1, 1, 0};
+        c.depth               = depths[k];
+        c.speed               = speeds[k];
+    });
+    // Depth sweep on a hall: centre -> fully left (sine chorus) -> centre ->
+    // fully right (random, then shimmer in the last part).
+    Render(dir + "/mod_depth_sweep.wav", Repeat(melody, 2.0, 22.0), 26.0, [](double t, aether::Controls& c) {
+        c        = aether::Controls{};
+        c.mix    = 0.5f;
+        c.size   = 0.8f;
+        c.decay  = 0.75f;
+        c.absorb = 0.35f;
+        c.speed  = 1;
+        if(t < 6.0)
+            c.depth = static_cast<float>(0.5 - 0.5 * t / 6.0);
+        else if(t < 12.0)
+            c.depth = static_cast<float>(0.5 * (t - 6.0) / 6.0);
+        else
+            c.depth = static_cast<float>(std::fmin(1.0, 0.5 + 0.5 * (t - 12.0) / 10.0));
+    });
+    // Speed: slow / medium / fast, 5 s each, first with the sine LFOs, then
+    // with the random motion.
+    Render(dir + "/mod_speed.wav", Repeat(chord, 2.5, 28.0), 32.0, [](double t, aether::Controls& c) {
+        c        = aether::Controls{};
+        c.mix    = 0.5f;
+        c.size   = 0.8f;
+        c.decay  = 0.75f;
+        c.absorb = 0.35f;
+        c.depth  = t < 15.0 ? 0.08f : 0.88f;
+        c.speed  = static_cast<int>(t / 5.0) % 3;
+    });
+    // Shimmer: a melody into a large space with Depth fully CW.
+    Render(dir + "/shimmer.wav", Repeat(melody, 2.0, 8.0), 20.0, [](double, aether::Controls& c) {
+        c        = aether::Controls{};
+        c.mix    = 0.5f;
+        c.size   = 0.9f;
+        c.decay  = 0.8f;
+        c.absorb = 0.35f;
+        c.depth  = 1.f;
+    });
+    // Shimmer on hold: one chord becomes an endless rising drone.
+    Render(dir + "/shimmer_drone.wav", chord, 24.0, [](double, aether::Controls& c) {
+        c        = aether::Controls{};
+        c.mix    = 0.6f;
+        c.size   = 0.9f;
+        c.decay  = 0.91f;
+        c.absorb = 0.45f;
+        c.depth  = 1.f;
+        c.speed  = 0;
+    });
 }
 } // namespace
 

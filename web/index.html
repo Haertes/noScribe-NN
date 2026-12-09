@@ -60,8 +60,11 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .sw{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:6px;align-items:end}
 .swbox{font:500 13px/1.25 "Barlow Condensed",sans-serif;color:var(--silk2);text-align:center}
 .seg{display:flex;flex-direction:column;gap:3px;margin:0 auto 4px;width:max-content;padding:4px;border-radius:7px;background:#0d0e10;box-shadow:inset 0 1px 3px #000}
-.seg span{padding:2px 8px;border-radius:4px;font-size:13px;color:#6f7680}
+.seg span,.seg button{padding:2px 8px;border-radius:4px;font-size:13px;color:#6f7680}
 .seg span.on{background:#3b3f46;color:#d6d9dd}
+.seg button{min-height:30px;border:0;background:none;font-family:Barlow,sans-serif;justify-content:center}
+.seg button[aria-checked=true]{background:#3b3f46;color:#f0f1f3}
+.seg button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 .rev{width:34px;height:34px;border-radius:50%;margin:0 auto 6px;background:radial-gradient(circle at 40% 35%,#4a4e56,#1c1e22);box-shadow:0 2px 0 #000}
 .tag{display:inline-block;margin-top:2px;font-size:13px;color:#9b88d0}
 /* analyser */
@@ -93,7 +96,7 @@ footer{color:var(--muted);font-size:14px}
 <header class="band top"><div class="wrap toprow">
   <div>
     <h1>Aether Versio – Hörtest</h1>
-    <p class="lead">Schritt 5 im Browser: Size, Decay, Absorb, Pre-Delay, Tilt und Mix laufen im echten Hallkern, demselben C++-Code wie in der Firmware, hier als WebAssembly. Kopfhörer empfohlen, Lautstärke erst leise.</p>
+    <p class="lead">Schritt 6 im Browser: Size, Decay, Absorb, Pre-Delay, Tilt, Mix und jetzt auch Depth mit Modulationstempo laufen im echten Hallkern, demselben C++-Code wie in der Firmware, hier als WebAssembly. Kopfhörer empfohlen, Lautstärke erst leise.</p>
     <div id="status" role="status">Audio ist aus. Mit „Audio starten“ oder „Abspielen“ geht es los.</div>
   </div>
   <button class="primary" id="start">Audio starten</button>
@@ -112,7 +115,7 @@ footer{color:var(--muted);font-size:14px}
     <div class="krow big" id="kbig"></div>
     <div class="krow small" id="ksmall"></div>
     <div class="sw">
-      <div class="swbox"><div class="seg"><span>langsam</span><span class="on">mittel</span><span>schnell</span></div>Modulation<br><span class="tag">ab Schritt 6</span></div>
+      <div class="swbox"><div class="seg" role="radiogroup" aria-label="Modulationstempo" id="speed"><button role="radio" aria-checked="false" data-v="0">langsam</button><button role="radio" aria-checked="true" data-v="1">mittel</button><button role="radio" aria-checked="false" data-v="2">schnell</button></div>Modulation<br><span class="tag" style="color:var(--silk2)">Panel: BND / LRP / JMP</span></div>
       <div class="swbox"><div class="seg"><span class="on">Clean</span><span>Warm</span><span>Drive</span></div>Charakter<br><span class="tag">ab Schritt 8</span></div>
       <div class="swbox"><div class="rev" aria-hidden="true"></div>Reverse<br><span class="tag">ab Schritt 7</span></div>
     </div>
@@ -171,7 +174,8 @@ footer{color:var(--muted);font-size:14px}
     <p><b>Pre-Delay</b>: 7 bis 500 ms vor dem ganzen Hall, das trockene Signal bleibt unverzögert. Schnelles Drehen verbiegt die Tonhöhe wie bei Band, ohne Knacken.</p>
     <p><b>Tilt</b>: Klangwaage nur für den Hall, Mitte neutral; rechts heller und schlanker, links dunkler und voller.</p>
     <p><b>Mix</b>: equal-power, links trocken. Danach ein Stereo-Limiter ab −2 dBFS, der den Ausgang sauber unter −0,5 dBFS hält.</p>
-    <p>Noch aus: Modulation, Reverse, Charakter. Ohne Modulation kann der Hall bei großen Räumen und hoher Diffusion noch etwas „stehend“ klingen.</p>
+    <p><b>Depth</b> (bipolar, Mitte aus): links ein Sinus-Chorus, jede der 8 Leitungen mit eigenem, leicht verstimmtem LFO; rechts zufällige, weiche Bewegung, die den Raum „atmen“ lässt; ganz rechts (ab etwa 2:30 Uhr) kommt der Oktav-Shimmer dazu. <b>Modulation</b> (Schalter): langsam 0,5 Hz, mittel 7 Hz, schnell 45 Hz. Die Tonhöhenschwankung ist bei allen Tempi gleich groß.</p>
+    <p>Noch aus: Reverse, Charakter.</p>
   </div>
   <div>
     <h2>Probier das</h2>
@@ -185,6 +189,9 @@ footer{color:var(--muted);font-size:14px}
       <li>Preset Hold, Melodie mehrmals abspielen: die Fläche steht und schichtet sich.</li>
       <li>Decay ganz nach rechts (Heaven): Bloom. Klingt es rau, pumpt es?</li>
       <li>Drums mit Room oder Plate, „alle 3,75 s“: Techno-Tauglichkeit.</li>
+      <li>Clap, Size auf 9 Uhr, Decay 1 Uhr, Depth Mitte und dann 10 Uhr oder 2 Uhr: der metallische Kammerklang wird glatt.</li>
+      <li>Melodie, Preset Hall, Depth ganz nach links, Tempo langsam/mittel/schnell: Chorus, Vibrato, Schimmern.</li>
+      <li>Akkord, Preset Shimmer, Decay auf 3 Uhr (Hold): eine endlos steigende Fläche.</li>
     </ol>
   </div>
   <div>
@@ -197,7 +204,7 @@ footer{color:var(--muted);font-size:14px}
     </ul>
   </div>
 </div></section>
-<footer class="band" style="padding-top:0"><div class="wrap">Aether Versio ist eine eigenständige Firmware für die Versio-Plattform. Stand: Schritt 5 von 9.</div></footer>
+<footer class="band" style="padding-top:0"><div class="wrap">Aether Versio ist eine eigenständige Firmware für die Versio-Plattform. Stand: Schritt 6 von 9.</div></footer>
 
 <script>
 {
@@ -209,14 +216,15 @@ const KNOBS = [
   { id: 'predelay', p: 3, name: 'Pre-Delay', hw: 'Speed', def: 0, step: 4, on: true },
   { id: 'absorb', p: 4, name: 'Absorb', hw: 'Dense', def: 0, step: 3, on: true },
   { id: 'tilt', p: 5, name: 'Tilt', hw: 'Tone', def: 0.5, step: 5, bi: true, on: true },
-  { id: 'depth', p: 6, name: 'Depth', hw: 'Index', def: 0.5, step: 6, bi: true },
+  { id: 'depth', p: 6, name: 'Depth', hw: 'Index', def: 0.5, step: 6, bi: true, on: true },
 ];
 const PRESETS = [
   ['Coffin', { mix: .5, size: 0, decay: .2, predelay: 0, absorb: .2, tilt: .5, depth: .5 }],
   ['Room', { mix: .45, size: .5, decay: .5, predelay: .5, absorb: .7, tilt: .5, depth: .5 }],
   ['Plate', { mix: .45, size: .6, decay: .6, predelay: 0, absorb: .3, tilt: .5, depth: .5 }],
-  ['Hall', { mix: .45, size: .8, decay: .6, predelay: .4, absorb: .4, tilt: .5, depth: .6 }],
-  ['Ambient', { mix: .5, size: .9, decay: .7, predelay: .4, absorb: .4, tilt: .5, depth: .75 }],
+  ['Hall', { mix: .45, size: .8, decay: .6, predelay: .4, absorb: .4, tilt: .5, depth: .6, speed: 1 }],
+  ['Ambient', { mix: .5, size: .9, decay: .7, predelay: .4, absorb: .4, tilt: .5, depth: .75, speed: 1 }],
+  ['Shimmer', { mix: .5, size: .9, decay: .8, predelay: .4, absorb: .35, tilt: .5, depth: 1, speed: 1 }],
   ['Hold', { mix: .5, size: .85, decay: .91, predelay: .3, absorb: 0, tilt: .5, depth: .5 }],
   ['Heaven', { mix: .5, size: 1, decay: 1, predelay: 1, absorb: 0, tilt: .5, depth: .5 }],
 ];
@@ -249,7 +257,23 @@ function valText(k) {
     const u = damping(v), fc = 10000 * Math.pow(0.12, u);
     return 'Dämpfung\n' + Math.round(u * 100) + ' % · ' + (fc >= 1000 ? de(fc / 1000, 1) + ' kHz' : Math.round(fc) + ' Hz');
   }
+  if (k.id === 'depth') {
+    const m = modAmounts(v);
+    if (m.kind === 0) return 'aus';
+    const cents = (pd) => Math.round(1200 * Math.log2(1 + pd));
+    if (m.kind === 1) return 'Sinus-Chorus\n±' + cents(0.010 * m.cyclic) + ' Cent';
+    if (m.kind === 2) return 'Zufall\n±' + cents(0.016 * m.random) + ' Cent';
+    return 'Shimmer\n' + Math.round(m.shimmer * 100) + ' %';
+  }
   return 'ab Schritt ' + k.step;
+}
+// Mirror of params::DepthToAmounts (dead zone 0.03, shimmer from 80 % of the right travel).
+function modAmounts(depth) {
+  const c = depth - 0.5, a = (Math.abs(c) - 0.03) / 0.47;
+  if (a <= 0) return { kind: 0, cyclic: 0, random: 0, shimmer: 0 };
+  if (c < 0) return { kind: 1, cyclic: a * a, random: 0, shimmer: 0 };
+  const r = Math.min(1, a / 0.8), sh = Math.max(0, (a - 0.8) / 0.2);
+  return { kind: sh > 0 ? 3 : 2, cyclic: 0, random: r * r, shimmer: sh };
 }
 
 /* ---------- knobs ---------- */
@@ -303,6 +327,26 @@ function setKnob(k, v, send = true) {
 }
 KNOBS.forEach((k) => { k.v = k.def; buildKnob(k); });
 KNOBS.forEach(drawKnob);
+
+/* ---------- speed switch (BND / LRP / JMP on the panel) ---------- */
+let speed = 1;
+const speedBtns = [...$('speed').querySelectorAll('button')];
+function setSpeed(v, send = true) {
+  speed = v;
+  speedBtns.forEach((b) => { const on = +b.dataset.v === v; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
+  if (send) { post({ type: 'set', id: 7, v }); markPreset(null); }
+}
+speedBtns.forEach((b) => {
+  b.addEventListener('click', () => setSpeed(+b.dataset.v));
+  b.addEventListener('keydown', (e) => {
+    const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (d === undefined) return;
+    e.preventDefault();
+    const v = Math.min(2, Math.max(0, speed + d));
+    setSpeed(v); speedBtns[v].focus();
+  });
+});
+setSpeed(1, false);
 
 /* ---------- audio ---------- */
 let ctx = null, node = null, master = null, analyser = null, starting = null;
@@ -369,6 +413,7 @@ async function startAudio() {
     analyser = ctx.createAnalyser(); analyser.fftSize = 4096; analyser.smoothingTimeConstant = 0;
     node.connect(master); master.connect(analyser); analyser.connect(ctx.destination);
     KNOBS.forEach((k) => post({ type: 'set', id: k.p, v: k.v }));
+    post({ type: 'set', id: 7, v: speed });
     await ctx.resume();
     await Promise.all(SIGNALS.map(async ([id]) => {
       const r = await fetch('signals/' + id + '.wav');
@@ -447,7 +492,32 @@ function onMessage(e) {
   $('lim').textContent = d.lim < 0.97 ? 'regelt ' + de(20 * Math.log10(d.lim), 1) + ' dB' : 'ruhig';
   $('faultbox').hidden = d.faults < 1;
   $('faults').textContent = d.faults;
+  mod = { kind: d.modKind | 0, amount: d.modAmount, shimmer: d.shimmer, signal: d.modSignal, phase: d.modLed, t: performance.now() };
 }
+
+/* ---------- modulation LED (same rule as the firmware) ---------- */
+// Blue = sine LFOs, amber = random motion, towards white with shimmer.
+// Brightness: depth times the modulation itself; at fast speed the LED runs
+// at 1/16 of the rate so it stays visible. Between telemetry messages the
+// phase is extrapolated so the LED animates smoothly.
+let mod = { kind: 0, amount: 0, shimmer: 0, signal: 0, phase: 0, t: 0 };
+const LED_OFF = [44, 47, 52];
+function drawModLed(now) {
+  requestAnimationFrame(drawModLed);
+  const el = $('led0');
+  if (!ctx || !mod.kind) { el.style.background = ''; el.style.boxShadow = ''; return; }
+  const rate = [0.5, 7, 45 / 16][speed];
+  const ph = mod.phase + rate * (now - mod.t) / 1000;
+  const fast = speed === 2;
+  const wave = mod.kind === 1 || fast ? 0.5 - 0.5 * Math.cos(2 * Math.PI * ph) : 0.5 + 0.5 * mod.signal;
+  const k = (0.3 + 0.7 * Math.sqrt(Math.min(1, mod.amount))) * (0.15 + 0.85 * Math.min(1, Math.max(0, wave)));
+  const w = mod.kind === 3 ? Math.min(1, mod.shimmer) : 0;
+  const base = mod.kind === 1 ? [70, 120, 255] : [255, 150, 20].map((c) => c + (255 - c) * w);
+  const col = base.map((c, i) => Math.round(LED_OFF[i] + (c - LED_OFF[i]) * k));
+  el.style.background = `rgb(${col.join(',')})`;
+  el.style.boxShadow = `0 0 ${Math.round(10 * k)}px rgba(${base.map(Math.round).join(',')},${(0.7 * k).toFixed(2)})`;
+}
+requestAnimationFrame(drawModLed);
 
 /* ---------- spectrogram ---------- */
 const cv = $('spec'), g = cv.getContext('2d');
@@ -496,13 +566,14 @@ $('presets').addEventListener('click', (e) => {
   const b = e.target.closest('.pre'); if (!b) return;
   const p = PRESETS[+b.dataset.i][1];
   KNOBS.forEach((k) => { if (p[k.id] !== undefined) setKnob(k, p[k.id]); });
+  setSpeed(p.speed ?? 1);
   markPreset(+b.dataset.i);
 });
 $('start').addEventListener('click', () => startAudio().catch(() => {}));
 $('play').addEventListener('click', play);
 $('stop').addEventListener('click', stopAll);
 $('beep').addEventListener('click', beep);
-$('clear').addEventListener('click', () => { stopAll(); post({ type: 'reset' }); KNOBS.forEach((k) => post({ type: 'set', id: k.p, v: k.v })); });
+$('clear').addEventListener('click', () => { stopAll(); post({ type: 'reset' }); KNOBS.forEach((k) => post({ type: 'set', id: k.p, v: k.v })); post({ type: 'set', id: 7, v: speed }); });
 $('vol').addEventListener('input', (e) => {
   const db = +e.target.value;
   $('volv').textContent = (db < 0 ? '−' : '') + Math.abs(db) + ' dB';

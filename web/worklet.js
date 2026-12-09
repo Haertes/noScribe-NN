@@ -67,6 +67,11 @@ class AetherProcessor extends AudioWorkletProcessor {
         lim: this.limMin,
         faults: this.ex.av_tele(5),
         recovering: this.ex.av_tele(6) > 0.5,
+        modKind: this.ex.av_tele(9),
+        modAmount: this.ex.av_tele(10),
+        shimmer: this.ex.av_tele(11),
+        modSignal: this.ex.av_tele(12),
+        modLed: this.ex.av_tele(13),
       });
       this.frames = 0;
       this.peakL = this.peakR = 0;
