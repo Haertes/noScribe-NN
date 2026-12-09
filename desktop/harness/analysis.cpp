@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 
 namespace harness
 {
@@ -147,27 +148,74 @@ double T60FromEdc(const std::vector<double>& edc, int sample_rate, double hi_db,
     return -60.0 / slope;
 }
 
+namespace
+{
+// RBJ biquad, Butterworth Q, double precision, direct form I.
+struct Biquad
+{
+    double b0, b1, b2, a1, a2;
+    double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+
+    static Biquad Make(bool highpass, double hz, int sample_rate)
+    {
+        const double kPi   = 3.14159265358979323846;
+        const double w     = 2.0 * kPi * hz / sample_rate;
+        const double alpha = std::sin(w) / (2.0 * 0.70710678);
+        const double cw    = std::cos(w);
+        const double a0    = 1.0 + alpha;
+        Biquad       q;
+        if(highpass)
+        {
+            q.b0 = (1.0 + cw) / 2.0 / a0;
+            q.b1 = -(1.0 + cw) / a0;
+        }
+        else
+        {
+            q.b0 = (1.0 - cw) / 2.0 / a0;
+            q.b1 = (1.0 - cw) / a0;
+        }
+        q.b2 = q.b0;
+        q.a1 = -2.0 * cw / a0;
+        q.a2 = (1.0 - alpha) / a0;
+        return q;
+    }
+
+    double Process(double x)
+    {
+        const double y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+        x2             = x1;
+        x1             = x;
+        y2             = y1;
+        y1             = y;
+        return y;
+    }
+};
+} // namespace
+
 StereoBuffer BandPass(const StereoBuffer& b, int sample_rate, double centre_hz)
 {
-    const double kPi   = 3.14159265358979323846;
-    const double w     = 2.0 * kPi * centre_hz / sample_rate;
-    const double alpha = std::sin(w) / (2.0 * 1.41);
-    const double a0 = 1.0 + alpha, a1 = -2.0 * std::cos(w), a2 = 1.0 - alpha;
+    // One octave: band edges fc / sqrt2 and fc * sqrt2, three Butterworth
+    // high-pass and three low-pass sections (36 dB/octave skirts), so a much
+    // louder neighbouring band cannot dominate a decaying one.
+    const double lo = centre_hz / 1.41421356, hi = centre_hz * 1.41421356;
     StereoBuffer out;
     out.Resize(b.Frames());
     for(int c = 0; c < 2; c++)
     {
         const auto& x = c == 0 ? b.l : b.r;
         auto&       y = c == 0 ? out.l : out.r;
-        double      x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        Biquad      f[6];
+        for(int k = 0; k < 3; k++)
+        {
+            f[k]     = Biquad::Make(true, lo, sample_rate);
+            f[k + 3] = Biquad::Make(false, hi, sample_rate);
+        }
         for(size_t i = 0; i < x.size(); i++)
         {
-            const double v = (alpha * x[i] - alpha * x2 - a1 * y1 - a2 * y2) / a0;
-            x2             = x1;
-            x1             = x[i];
-            y2             = y1;
-            y1             = v;
-            y[i]           = static_cast<float>(v);
+            double v = x[i];
+            for(auto& q : f)
+                v = q.Process(v);
+            y[i] = static_cast<float>(v);
         }
     }
     return out;
@@ -244,5 +292,146 @@ double BandT60(const StereoBuffer& ir, int sample_rate, size_t from, double cent
 {
     const StereoBuffer band = BandPass(ir, sample_rate, centre_hz);
     return T60FromEdc(EnergyDecayCurve(band, from), sample_rate);
+}
+
+double MixingTime(const std::vector<float>& x, int sample_rate, double threshold, double window_s)
+{
+    // Normalised echo density (Abel & Huang): share of samples in a window
+    // whose magnitude exceeds the window's standard deviation, divided by the
+    // share expected for Gaussian noise (erfc(1/sqrt(2)) = 0.3173).
+    const size_t win = static_cast<size_t>(window_s * sample_rate);
+    const size_t hop = static_cast<size_t>(0.001 * sample_rate);
+    size_t       onset = 0;
+    while(onset < x.size() && std::fabs(x[onset]) < 1e-9f)
+        onset++;
+    for(size_t start = onset; start + win <= x.size(); start += hop)
+    {
+        double sum2 = 0.0;
+        for(size_t i = start; i < start + win; i++)
+            sum2 += static_cast<double>(x[i]) * x[i];
+        const double sigma = std::sqrt(sum2 / static_cast<double>(win));
+        if(sigma <= 0.0)
+            continue;
+        size_t above = 0;
+        for(size_t i = start; i < start + win; i++)
+            above += std::fabs(x[i]) > sigma ? 1u : 0u;
+        const double ned = static_cast<double>(above) / static_cast<double>(win) / 0.3173;
+        if(ned >= threshold)
+            return static_cast<double>(start + win / 2 - onset) / sample_rate;
+    }
+    return -1.0;
+}
+
+namespace
+{
+// In-place iterative radix-2 FFT (n must be a power of two).
+void Fft(std::vector<std::complex<double>>& a)
+{
+    const size_t n = a.size();
+    for(size_t i = 1, j = 0; i < n; i++)
+    {
+        size_t bit = n >> 1;
+        for(; j & bit; bit >>= 1)
+            j ^= bit;
+        j ^= bit;
+        if(i < j)
+            std::swap(a[i], a[j]);
+    }
+    for(size_t len = 2; len <= n; len <<= 1)
+    {
+        const double               ang = -2.0 * 3.14159265358979323846 / static_cast<double>(len);
+        const std::complex<double> wl(std::cos(ang), std::sin(ang));
+        for(size_t i = 0; i < n; i += len)
+        {
+            std::complex<double> w(1.0, 0.0);
+            for(size_t k = 0; k < len / 2; k++)
+            {
+                const auto u = a[i + k], v = a[i + k + len / 2] * w;
+                a[i + k]           = u + v;
+                a[i + k + len / 2] = u - v;
+                w *= wl;
+            }
+        }
+    }
+}
+} // namespace
+
+RingingStats Ringing(const std::vector<float>& ir, int sample_rate, double lo_hz, double hi_hz)
+{
+    constexpr size_t kN = 4096, kHop = 1024;
+    std::vector<double> win(kN);
+    for(size_t i = 0; i < kN; i++)
+        win[i] = 0.5 - 0.5 * std::cos(2.0 * 3.14159265358979323846 * static_cast<double>(i) / kN);
+    const size_t b0 = static_cast<size_t>(lo_hz * kN / sample_rate);
+    const size_t b1 = static_cast<size_t>(hi_hz * kN / sample_rate);
+    std::vector<std::vector<double>> level; // [frame][bin - b0] in dB
+    std::vector<std::complex<double>> buf(kN);
+    for(size_t start = 0; start + kN <= ir.size(); start += kHop)
+    {
+        for(size_t i = 0; i < kN; i++)
+            buf[i] = std::complex<double>(ir[start + i] * win[i], 0.0);
+        Fft(buf);
+        std::vector<double> row(b1 - b0);
+        for(size_t b = b0; b < b1; b++)
+            row[b - b0] = 10.0 * std::log10(std::norm(buf[b]) + 1e-30);
+        level.push_back(std::move(row));
+    }
+    const double dt = static_cast<double>(kHop) / sample_rate;
+    std::vector<double> t60(b1 - b0, NAN);
+    for(size_t b = 0; b < b1 - b0; b++)
+    {
+        size_t pk = 0;
+        for(size_t f = 1; f < level.size(); f++)
+            if(level[f][b] > level[pk][b])
+                pk = f;
+        const double top = level[pk][b];
+        double       sx = 0, sy = 0, sxx = 0, sxy = 0;
+        int          cnt = 0;
+        for(size_t f = pk; f < level.size(); f++)
+        {
+            const double v = level[f][b];
+            if(v < top - 5.0 && v > top - 35.0)
+            {
+                const double x = static_cast<double>(f) * dt;
+                sx += x;
+                sy += v;
+                sxx += x * x;
+                sxy += x * v;
+                cnt++;
+            }
+        }
+        if(cnt < 4)
+            continue;
+        const double slope = (cnt * sxy - sx * sy) / (cnt * sxx - sx * sx);
+        if(slope < 0.0)
+            t60[b] = -60.0 / slope;
+    }
+    // Each bin against the median of its 1/3 octave.
+    std::vector<double> ratios;
+    for(size_t b = 0; b < t60.size(); b++)
+    {
+        if(!std::isfinite(t60[b]))
+            continue;
+        const double fc = static_cast<double>(b + b0) * sample_rate / kN;
+        std::vector<double> near;
+        for(size_t k = 0; k < t60.size(); k++)
+        {
+            const double f = static_cast<double>(k + b0) * sample_rate / kN;
+            if(std::isfinite(t60[k]) && f > fc / 1.12246 && f < fc * 1.12246)
+                near.push_back(t60[k]);
+        }
+        std::nth_element(near.begin(), near.begin() + static_cast<long>(near.size() / 2), near.end());
+        ratios.push_back(t60[b] / near[near.size() / 2]);
+    }
+    RingingStats st;
+    if(ratios.empty())
+        return st;
+    std::sort(ratios.begin(), ratios.end());
+    st.p99 = ratios[static_cast<size_t>(0.99 * static_cast<double>(ratios.size() - 1))];
+    size_t over = 0;
+    for(double r : ratios)
+        over += r > 1.3 ? 1u : 0u;
+    st.share_over_1_3 = static_cast<double>(over) / static_cast<double>(ratios.size());
+    return st;
 }
 } // namespace harness

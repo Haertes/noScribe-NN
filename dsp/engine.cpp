@@ -11,6 +11,7 @@ namespace
 constexpr float  kInputDcHz    = 4.f;
 constexpr float  kDecaySmoothHz = 10.f;
 constexpr float  kMixSmoothHz   = 20.f;
+constexpr float  kAbsorbSmoothHz = 10.f;
 constexpr float  kFadeInSec     = 0.05f;
 constexpr size_t kClearChunk    = 8192; // floats per block while recovering
 
@@ -29,7 +30,8 @@ bool Engine::Init(float sample_rate, float* memory, size_t memory_floats)
 {
     sr_ = sample_rate;
     arena_.Init(memory, memory_floats);
-    if(!fdn_.Init(arena_, sample_rate))
+    if(!fdn_.Init(arena_, sample_rate) || !diffuser_.Init(arena_)
+       || !er_.Init(arena_, sample_rate))
         return false;
     size_smooth_.Init(kSizeSmoothBaseHz, kSizeSmoothMaxHz, kSizeSmoothSens);
     for(auto& dc : in_dc_)
@@ -75,12 +77,15 @@ void Engine::ProcessChunk(const float*    in_l,
         size_smooth_.Reset(c.size);
         decay_smooth_.Reset(c.decay);
         mix_smooth_.Reset(c.mix);
+        absorb_smooth_.Reset(c.absorb);
         mean_len_ = params::SizeToMeanLength(c.size, sr_);
         len_vel_  = 0.f;
         float dg, wg;
         params::EqualPowerMix(c.mix, dg, wg);
+        const auto rates = params::LoopDecayRates(c.decay, c.absorb, mean_len_, sr_);
         dry_ramp_.Reset(dg);
-        wet_ramp_.Reset(wg * params::WetNormGain(c.decay, mean_len_, sr_));
+        wet_ramp_.Reset(wg * params::WetNormGain(rates.lo, mean_len_, sr_));
+        er_ramp_.Reset(wg * params::kErGain);
         first_ = false;
     }
 
@@ -88,6 +93,8 @@ void Engine::ProcessChunk(const float*    in_l,
     const float size  = size_smooth_.Process(c.size, dt);
     const float decay = decay_smooth_.Process(c.decay, OnePoleCoeff(kDecaySmoothHz, dt));
     const float mix   = mix_smooth_.Process(c.mix, OnePoleCoeff(kMixSmoothHz, dt));
+    const float absorb
+        = absorb_smooth_.Process(c.absorb, OnePoleCoeff(kAbsorbSmoothHz, dt));
 
     // Size glide: velocity-limited and acceleration-limited (see param_map.h).
     {
@@ -107,15 +114,24 @@ void Engine::ProcessChunk(const float*    in_l,
         }
     }
 
-    const float db_per_sample = params::LoopDbPerSample(decay, mean_len_, sr_);
+    const auto  rates     = params::LoopDecayRates(decay, absorb, mean_len_, sr_);
+    const float diffusion = params::Diffusion(absorb);
+    const float damping   = params::Damping(absorb);
+    FdnTargets  ft;
+    ft.mean_length = mean_len_;
+    ft.db_lo       = rates.lo;
+    ft.db_hi       = rates.hi;
+    ft.damp_hz     = params::DampCornerHz(damping);
+    ft.ap_gain     = params::kLoopApGainMax * diffusion;
     fdn_.SetLoopHighpass(params::LoopHighpassHz(decay));
 
     float dry_g, wet_g;
     params::EqualPowerMix(mix, dry_g, wet_g);
-    const float norm = params::WetNormGain(decay, mean_len_, sr_);
+    const float norm = params::WetNormGain(rates.lo, mean_len_, sr_);
     fdn_.SetAgcThreshold(params::LoopAgcThreshold(norm));
 
-    tele_.t60        = params::NominalT60(decay, mean_len_, sr_);
+    tele_.t60        = params::T60FromDbPerSample(rates.lo, sr_);
+    tele_.t60_hf     = params::T60FromDbPerSample(rates.hi, sr_);
     tele_.recovering = clearing_;
 
     dry_ramp_.Start(dry_g, n);
@@ -128,11 +144,14 @@ void Engine::ProcessChunk(const float*    in_l,
         if(cleared == 0)
         {
             fdn_.ResetState();
+            diffuser_.Reset();
+            er_.Reset();
             for(auto& dc : in_dc_)
                 dc.Reset();
             clearing_ = false;
             fade_     = 0.f;
             wet_ramp_.Reset(0.f);
+            er_ramp_.Reset(0.f);
         }
         float pk_l = 0.f, pk_r = 0.f;
         for(size_t s = 0; s < n; s++)
@@ -154,6 +173,7 @@ void Engine::ProcessChunk(const float*    in_l,
     if(fade_target < 1.f)
         fade_target = std::fmin(1.f, fade_ + dt / kFadeInSec);
     wet_ramp_.Start(wet_g * norm * fade_target, n);
+    er_ramp_.Start(wet_g * params::kErGain * fade_target, n);
 
     // ---- audio path ----
     for(size_t s = 0; s < n; s++)
@@ -167,7 +187,11 @@ void Engine::ProcessChunk(const float*    in_l,
         inject_fault_ = false;
     }
 
-    fdn_.Process(fdn_in_l_, fdn_in_r_, wet_l_, wet_r_, n, mean_len_, db_per_sample);
+    diffuser_.Process(fdn_in_l_, fdn_in_r_, n, mean_len_,
+                      params::kInputApGainMax * diffusion);
+    er_.Process(fdn_in_l_, fdn_in_r_, er_l_, er_r_, n, mean_len_, ft.damp_hz,
+                std::pow(params::DampHfRatio(damping), params::kErHfRatioExp));
+    fdn_.Process(fdn_in_l_, fdn_in_r_, wet_l_, wet_r_, n, ft);
 
     float pk_l = 0.f, pk_r = 0.f;
     bool  ok   = IsFinite(fdn_.LoopRms());
@@ -175,8 +199,9 @@ void Engine::ProcessChunk(const float*    in_l,
     {
         const float dg = dry_ramp_.Next();
         const float wg = wet_ramp_.Next();
-        const float l  = OutputStage(dg * in_l[s] + wg * wet_l_[s]);
-        const float r  = OutputStage(dg * in_r[s] + wg * wet_r_[s]);
+        const float eg = er_ramp_.Next();
+        const float l  = OutputStage(dg * in_l[s] + wg * wet_l_[s] + eg * er_l_[s]);
+        const float r  = OutputStage(dg * in_r[s] + wg * wet_r_[s] + eg * er_r_[s]);
         ok             = ok && IsFinite(l) && IsFinite(r);
         out_l[s]       = l;
         out_r[s]       = r;
@@ -199,6 +224,7 @@ void Engine::ProcessChunk(const float*    in_l,
         clear_pos_ = 0;
         fade_      = 0.f;
         wet_ramp_.Reset(0.f);
+        er_ramp_.Reset(0.f);
         tele_.faults++;
         tele_.recovering = true;
         pk_l = pk_r = 0.f;

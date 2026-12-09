@@ -108,6 +108,31 @@ void RenderDemos(const std::string& dir)
         else
             c.decay = static_cast<float>(std::fmax(0.55, 1.0 - 0.45 * (t - 12.0) / 6.0));
     });
+    // Absorb, part 1: diffusion 0 -> full on claps (discrete echoes -> dense).
+    const auto clap = MakeClap(kSr).audio;
+    Render(dir + "/absorb_diffusion.wav", Repeat(clap, 1.5, 12.0), 15.0, [](double t, aether::Controls& c) {
+        c        = aether::Controls{};
+        c.mix    = 0.5f;
+        c.size   = 0.6f;
+        c.decay  = 0.6f;
+        c.absorb = static_cast<float>(std::fmin(0.3, 0.3 * t / 10.5));
+    });
+    // Absorb, part 2: damping from none to full on a melody (darker, shorter).
+    Render(dir + "/absorb_damping.wav", Repeat(melody, 2.0, 12.0), 16.0, [](double t, aether::Controls& c) {
+        c        = aether::Controls{};
+        c.mix    = 0.5f;
+        c.size   = 0.8f;
+        c.decay  = 0.7f;
+        c.absorb = static_cast<float>(std::fmin(1.0, 0.3 + 0.7 * t / 12.0));
+    });
+    // A held drone with damping: the body stays, the top fades away.
+    Render(dir + "/hold_absorb.wav", Repeat(melody, 2.0, 4.0), 16.0, [](double, aether::Controls& c) {
+        c        = aether::Controls{};
+        c.mix    = 0.5f;
+        c.size   = 0.85f;
+        c.decay  = 0.91f;
+        c.absorb = 0.75f;
+    });
     // Infinite hold: play into it, then it sustains.
     Render(dir + "/hold.wav", Repeat(melody, 2.0, 4.0), 16.0, [](double, aether::Controls& c) {
         c       = aether::Controls{};

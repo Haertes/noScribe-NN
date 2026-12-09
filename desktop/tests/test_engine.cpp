@@ -1,6 +1,7 @@
 // Automated measurements of the reverb engine. Run all:   test_engine
 // or one group:                                           test_engine t60
 #include <chrono>
+#include <complex>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -36,13 +37,20 @@ ControlFn Static(const aether::Controls& c)
     return [c](double, aether::Controls& out) { out = c; };
 }
 
-aether::Controls WetOnly(float size, float decay)
+aether::Controls WetOnly(float size, float decay, float absorb = 0.f)
 {
     aether::Controls c;
-    c.mix   = 1.f;
-    c.size  = size;
-    c.decay = decay;
+    c.mix    = 1.f;
+    c.size   = size;
+    c.decay  = decay;
+    c.absorb = absorb;
     return c;
+}
+
+aether::params::LoopDecay Rates(float size, float decay, float absorb)
+{
+    const float len = aether::params::SizeToMeanLength(size, kSr);
+    return aether::params::LoopDecayRates(decay, absorb, len, kSr);
 }
 
 // ------------------------------------------------------------------------
@@ -167,15 +175,18 @@ void TestCvJumps()
 void TestExtremes()
 {
     std::printf("Extreme corners (10 s each)\n");
-    const float corners[][2] = {{0, 0}, {0, 1}, {1, 0}, {1, 1}, {0, 0.91f}, {1, 0.91f}};
+    const float corners[][3] = {{0, 0, 0},     {0, 1, 0},     {1, 0, 0},    {1, 1, 0},
+                                {0, 0.91f, 0}, {1, 0.91f, 0}, {0, 1, 0.3f}, {1, 1, 0.3f},
+                                {0, 1, 1},     {1, 1, 1},     {0, 0, 1},    {1, 0.91f, 1}};
     for(auto& k : corners)
     {
         auto       box   = MakeEngine(kSr);
         const auto burst = MakeWhiteNoise(kSr, 1.f, 0.f, 3);
-        const auto out   = Run(*box.engine, burst.audio, Frames(10), Static(WetOnly(k[0], k[1])), kSr);
+        const auto out   = Run(*box.engine, burst.audio, Frames(10), Static(WetOnly(k[0], k[1], k[2])), kSr);
         const double pk = std::max(Peak(out.l), Peak(out.r));
         char         msg[128];
-        std::snprintf(msg, sizeof msg, "size %.0f decay %.2f: finite, peak %.3f", k[0], k[1], pk);
+        std::snprintf(msg, sizeof msg, "size %.0f decay %.2f absorb %.1f: finite, peak %.3f", k[0], k[1],
+                      k[2], pk);
         Check(AllFinite(out) && pk <= 0.9441, msg);
     }
 }
@@ -239,35 +250,56 @@ void TestStereo()
     }
 }
 
-// Size jumps on a sustained sine must glide, never click.
+// Size jumps on a sustained sine must glide, never click; the same with full
+// diffusion and full damping, and for Absorb jumping between its extremes.
 void TestSizeClicks()
 {
     std::printf("Size jumps/sweeps on a 440 Hz sine at -24 dBFS (output stage stays linear)\n");
-    auto       box  = MakeEngine(kSr);
     const auto sine = MakeSine(kSr, 440.f, 12.f, -24.f);
-    const auto out  = Run(*box.engine, sine.audio, Frames(12),
-                          [](double t, aether::Controls& c) {
-                              c = WetOnly(0.2f, 0.6f);
-                              if(t < 6.0)
-                                  c.size = (static_cast<int>(t / 0.7) % 2) ? 0.95f : 0.05f;
-                              else
-                                  c.size = 0.5f + 0.45f * static_cast<float>(std::sin(2 * 3.14159 * 3.0 * t));
-                          },
-                          kSr);
-    const double hf    = std::max(MaxHfBurstDb(out.l, kSr, Frames(0.5), Frames(12)),
-                                  MaxHfBurstDb(out.r, kSr, Frames(0.5), Frames(12)));
-    const double click = std::max(MaxClickScore(out.l, kSr, Frames(0.5), Frames(12)),
-                                  MaxClickScore(out.r, kSr, Frames(0.5), Frames(12)));
-    char msg[160];
-    const double pk = std::max(Peak(out.l), Peak(out.r));
-    std::snprintf(msg, sizeof msg, "impulsiveness %.1f (< 6; a click scores > 10), peak %.2f", click, pk);
-    Check(click < 6.0 && pk < 0.7 && AllFinite(out), msg);
-    std::printf("  info: worst 5 ms burst above 10 kHz %.1f dB re. signal (glide content)\n", hf);
+    for(float absorb : {0.f, 0.3f, 1.f})
+    {
+        auto       box = MakeEngine(kSr);
+        const auto out = Run(*box.engine, sine.audio, Frames(12),
+                             [absorb](double t, aether::Controls& c) {
+                                 c = WetOnly(0.2f, 0.6f, absorb);
+                                 if(t < 6.0)
+                                     c.size = (static_cast<int>(t / 0.7) % 2) ? 0.95f : 0.05f;
+                                 else
+                                     c.size = 0.5f + 0.45f * static_cast<float>(std::sin(2 * 3.14159 * 3.0 * t));
+                             },
+                             kSr);
+        const double hf    = std::max(MaxHfBurstDb(out.l, kSr, Frames(0.5), Frames(12)),
+                                      MaxHfBurstDb(out.r, kSr, Frames(0.5), Frames(12)));
+        const double click = std::max(MaxClickScore(out.l, kSr, Frames(0.5), Frames(12)),
+                                      MaxClickScore(out.r, kSr, Frames(0.5), Frames(12)));
+        const double pk    = std::max(Peak(out.l), Peak(out.r));
+        char         msg[160];
+        std::snprintf(msg, sizeof msg,
+                      "absorb %.1f: impulsiveness %.1f (< 6; a click scores > 10), peak %.2f; "
+                      "worst HF burst %.0f dB",
+                      absorb, click, pk, hf);
+        Check(click < 6.0 && pk < 0.7 && AllFinite(out), msg);
+    }
+    {
+        auto       box = MakeEngine(kSr);
+        const auto out = Run(*box.engine, sine.audio, Frames(12),
+                             [](double t, aether::Controls& c) {
+                                 c        = WetOnly(0.6f, 0.7f, 0.f);
+                                 c.absorb = (static_cast<int>(t / 0.5) % 2) ? 1.f : 0.f;
+                             },
+                             kSr);
+        const double click = std::max(MaxClickScore(out.l, kSr, Frames(0.5), Frames(12)),
+                                      MaxClickScore(out.r, kSr, Frames(0.5), Frames(12)));
+        char msg[128];
+        std::snprintf(msg, sizeof msg, "Absorb jumping 0 <-> 1 every 0.5 s: impulsiveness %.1f (< 6)", click);
+        Check(click < 6.0 && AllFinite(out), msg);
+    }
     // Sanity check of the detector itself: a 1-sample step must be caught.
     auto stepped = sine.audio.l;
     for(size_t i = Frames(3); i < stepped.size(); i++)
         stepped[i] += 0.05f;
     const double ref = MaxClickScore(stepped, kSr, Frames(0.5), Frames(6));
+    char         msg[128];
     std::snprintf(msg, sizeof msg, "detector sees a 0.05 step on the dry sine (score %.0f)", ref);
     Check(ref > 10.0, msg);
 }
@@ -355,19 +387,172 @@ void TestInterpolation()
     }
 }
 
-// Informational: nominal T60 of the manual presets (Absorb not yet active).
-void ReportPresets()
+// T60 at `hz` predicted from the damping shelf of a loop of mean length: the
+// first-order shelf blends the low and high decay gradually (like air
+// absorption), so lows are shortened a little too.
+double ShelfT60(float size, float decay, float absorb, double hz)
 {
-    std::printf("Preset T60 (nominal, without Absorb; targets apply from step 3 on)\n");
+    namespace pm      = aether::params;
+    const double len  = pm::SizeToMeanLength(size, kSr);
+    const auto   r    = Rates(size, decay, absorb);
+    const double g_lo = std::pow(10.0, r.lo * len / 20.0);
+    const double g_hi = std::pow(10.0, r.hi * len / 20.0);
+    const double fc   = std::min(pm::DampCornerHz(pm::Damping(absorb)), 0.45f * kSr);
+    const double t    = std::tan(3.14159265358979 * fc / kSr);
+    const std::complex<double> z = std::polar(1.0, -2.0 * 3.14159265358979 * hz / kSr);
+    const std::complex<double> lp = t * (1.0 + z) / ((1.0 + t) + (t - 1.0) * z);
+    const double db = 20.0 * std::log10(std::abs(g_hi + (g_lo - g_hi) * lp));
+    return db >= 0.0 ? INFINITY : 60.0 / (-db / len * kSr);
+}
+
+// Absorb: T60 per band against the damping shelf's design response.
+void TestAbsorbT60()
+{
+    std::printf("Absorb: T60 per octave (impulse, wet only, Decay 0.6)\n");
+    std::printf("  measured (design) in s\n");
+    std::printf("  size absorb      250 Hz          1 kHz          4 kHz          8 kHz\n");
+    bool ok_lo = true, ok_hi = true, ok_mono = true, ok_ratio = true, ok_short = true;
+    for(float s : {0.5f, 0.8f})
+    {
+        double prev4k = 1e9, undamped250 = 0.0;
+        for(float a : {0.f, 0.3f, 0.65f, 1.f})
+        {
+            const auto   r     = Rates(s, 0.6f, a);
+            const double lo    = aether::params::T60FromDbPerSample(r.lo, kSr);
+            const double hi    = aether::params::T60FromDbPerSample(r.hi, kSr);
+            auto         box   = MakeEngine(kSr);
+            const auto   out   = Run(*box.engine, MakeImpulse(kSr).audio, Frames(0.3 + 1.1 * lo),
+                                     Static(WetOnly(s, 0.6f, a)), kSr);
+            const double t250  = BandT60(out, kSr, Frames(0.05), 250.0);
+            const double t1k   = BandT60(out, kSr, Frames(0.05), 1000.0);
+            const double t4k   = BandT60(out, kSr, Frames(0.05), 4000.0);
+            const double t8k   = BandT60(out, kSr, Frames(0.05), 8000.0);
+            const double e250 = ShelfT60(s, 0.6f, a, 250.0), e1k = ShelfT60(s, 0.6f, a, 1000.0);
+            const double e4k = ShelfT60(s, 0.6f, a, 4000.0), e8k = ShelfT60(s, 0.6f, a, 8000.0);
+            std::printf("  %.1f  %.2f   %5.2f (%5.2f)  %5.2f (%5.2f)  %5.2f (%5.2f)  %5.2f (%5.2f)\n", s, a,
+                        t250, e250, t1k, e1k, t4k, e4k, t8k, e8k);
+            (void)lo;
+            (void)hi;
+            ok_lo = ok_lo && std::fabs(t250 - e250) < 0.15 * e250;
+            if(a >= 0.65f)
+            {
+                // Interpolation adds a little HF loss; in large rooms a short
+                // HF decay spans only 2-3 loop passes (plus the gently damped
+                // early reflections), so the regression reads it longer.
+                ok_hi   = ok_hi && t8k > 0.6 * e8k && t8k < 1.4 * e8k;
+                ok_mono = ok_mono && t4k < 0.8 * prev4k;
+            }
+            if(a == 0.f)
+                undamped250 = t250;
+            if(a >= 1.f)
+            {
+                ok_ratio = ok_ratio && t8k < 0.15 * t250;
+                ok_short = ok_short && t250 > 0.5 * undamped250 && t250 < 0.8 * undamped250;
+            }
+            prev4k = t4k;
+        }
+    }
+    Check(ok_lo, "250 Hz T60 within +-15 % of the design response");
+    Check(ok_hi, "8 kHz T60 within 0.6..1.4 x design response (Absorb >= 0.65)");
+    Check(ok_short, "full Absorb shortens the 250 Hz T60 by 20..50 %");
+    Check(ok_mono, "4 kHz T60 falls by > 20 % per step from Absorb 0.3 to 0.65 to 1");
+    Check(ok_ratio, "full Absorb: 8 kHz T60 < 15 % of 250 Hz T60");
+}
+
+// Held drones darken with Absorb, but keep their body.
+void TestAbsorbHold()
+{
+    std::printf("Hold (Decay 0.91) with Absorb: level change over 10 s per octave\n");
+    for(float a : {0.65f, 1.f})
+    {
+        auto       box   = MakeEngine(kSr);
+        const auto burst = MakeWhiteNoise(kSr, 0.3f, -20.f, 11);
+        const auto out   = Run(*box.engine, burst.audio, Frames(13), Static(WetOnly(0.5f, 0.91f, a)), kSr);
+        auto change = [&](double hz) {
+            const auto   b  = BandPass(out, kSr, hz);
+            const double e1 = Rms(b.l, Frames(2), Frames(3)) + Rms(b.r, Frames(2), Frames(3));
+            const double e2 = Rms(b.l, Frames(12), Frames(13)) + Rms(b.r, Frames(12), Frames(13));
+            return ToDb(e2 / e1);
+        };
+        const double d125 = change(125.0), d1k = change(1000.0), d4k = change(4000.0);
+        char         msg[160];
+        std::snprintf(msg, sizeof msg, "absorb %.2f: 125 Hz %+.1f dB (> -12), 1 kHz %+.1f dB, 4 kHz %+.1f dB (< -20)",
+                      a, d125, d1k, d4k);
+        Check(d125 > -12.0 && d4k < -20.0 && d4k < d1k && AllFinite(out), msg);
+    }
+}
+
+// Diffusion: the tail becomes noise-like (dense) much sooner.
+void TestDiffusion()
+{
+    std::printf("Diffusion: mixing time (echo density reaches 0.9 of Gaussian, 20 ms window)\n");
+    bool ok = true;
+    for(float s : {0.3f, 0.6f, 0.9f})
+    {
+        double t[2];
+        int    k = 0;
+        for(float a : {0.f, 0.3f})
+        {
+            auto       box = MakeEngine(kSr);
+            const auto out = Run(*box.engine, MakeImpulse(kSr).audio, Frames(3),
+                                 Static(WetOnly(s, 0.7f, a)), kSr);
+            t[k++]         = MixingTime(out.l, kSr);
+        }
+        const float  len   = aether::params::SizeToMeanLength(s, kSr) / kSr * 1000.f;
+        std::printf("  size %.1f (mean loop %.0f ms): absorb 0 -> %.0f ms, absorb 0.3 -> %.0f ms\n", s, len,
+                    1000.0 * t[0], 1000.0 * t[1]);
+        ok = ok && t[1] > 0.0 && (t[0] < 0.0 || t[1] < 0.7 * t[0]);
+    }
+    Check(ok, "full diffusion reaches density at least 30 % sooner");
+}
+
+// No narrow band may ring much longer than its neighbours (metallic), and
+// diffusion must not make that worse than the plain network.
+void TestRinging()
+{
+    std::printf("Metallic ringing: bin T60 vs. 1/3-octave median (impulse, Decay 0.7)\n");
+    bool ok = true;
+    for(float s : {0.3f, 0.6f, 0.9f})
+    {
+        RingingStats r[3];
+        int          k = 0;
+        for(float a : {0.f, 0.3f, 0.6f})
+        {
+            auto       box = MakeEngine(kSr);
+            const auto out = Run(*box.engine, MakeImpulse(kSr).audio, Frames(6),
+                                 Static(WetOnly(s, 0.7f, a)), kSr);
+            r[k++]         = Ringing(out.l, kSr);
+        }
+        std::printf("  size %.1f: p99 %.2f / %.2f / %.2f (absorb 0 / 0.3 / 0.6), bins > 1.3x %.1f / %.1f / %.1f %%\n",
+                    s, r[0].p99, r[1].p99, r[2].p99, 100 * r[0].share_over_1_3,
+                    100 * r[1].share_over_1_3, 100 * r[2].share_over_1_3);
+        ok = ok && r[1].p99 < r[0].p99 + 0.08 && r[1].p99 < 1.45 && r[1].share_over_1_3 < 0.04;
+    }
+    Check(ok, "full diffusion: p99 < 1.45, at most +0.08 over the plain network, < 4 % of bins > 1.3x");
+}
+
+// The manual's example settings must land in their T60 ranges (500 Hz).
+void TestPresets()
+{
+    std::printf("Preset T60 at 500 Hz vs. target range (+-10 %% tolerance)\n");
+    bool ok = true;
     for(const auto& p : AllPresets())
     {
-        const float len = aether::params::SizeToMeanLength(p.c.size, kSr);
-        const float t60 = aether::params::NominalT60(p.c.decay, len, kSr);
-        if(p.t60_max > 0)
-            std::printf("  %-13s %6.2f s   (target %.1f-%.1f s)\n", p.name.c_str(), t60, p.t60_min, p.t60_max);
-        else
-            std::printf("  %-13s %6.2f s\n", p.name.c_str(), t60);
+        if(p.t60_max <= 0.f)
+            continue;
+        auto c = p.c;
+        c.mix  = 1.f;
+        const auto   r   = Rates(c.size, c.decay, c.absorb);
+        const double nom = aether::params::T60FromDbPerSample(r.lo, kSr);
+        auto         box = MakeEngine(kSr);
+        const auto   out = Run(*box.engine, MakeImpulse(kSr).audio, Frames(0.3 + 1.2 * nom), Static(c), kSr);
+        const double t   = BandT60(out, kSr, Frames(0.01), 500.0);
+        const bool   in  = t > 0.9 * p.t60_min && t < 1.1 * p.t60_max;
+        ok               = ok && in;
+        std::printf("  %-13s %6.2f s   (nominal %.2f, target %.1f-%.1f s)%s\n", p.name.c_str(), t, nom,
+                    p.t60_min, p.t60_max, in ? "" : "  <-- out of range");
     }
+    Check(ok, "all presets with a target are within range");
 }
 
 struct Entry
@@ -381,7 +566,9 @@ const Entry kTests[] = {{"t60", TestT60},           {"hold", TestHold},
                         {"dc", TestDc},             {"stereo", TestStereo},
                         {"clicks", TestSizeClicks}, {"denormals", TestDenormals},
                         {"levels", TestLevels},     {"interp", TestInterpolation},
-                        {"presets", ReportPresets}};
+                        {"absorb", TestAbsorbT60},  {"absorbhold", TestAbsorbHold},
+                        {"diffusion", TestDiffusion}, {"ringing", TestRinging},
+                        {"presets", TestPresets}};
 } // namespace
 
 int main(int argc, char** argv)

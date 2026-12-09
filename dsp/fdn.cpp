@@ -27,6 +27,10 @@ constexpr float kInL[Fdn::kLines] = {-0.631453f, -0.414345f, 0.392164f,  -0.1996
 constexpr float kInR[Fdn::kLines] = {-0.372903f, 0.156624f,  -0.134061f, 0.356482f,
                                       -0.567828f, 0.415317f,  -0.429355f, -0.109990f};
 
+// In-loop allpass gains alternate in sign: the group-delay ripple of +g and
+// -g allpasses is mirrored, so the loops do not share resonance patterns.
+constexpr float kApSign[Fdn::kLines] = {1.f, -1.f, 1.f, -1.f, 1.f, -1.f, 1.f, -1.f};
+
 // Output tap sign patterns (orthogonal -> decorrelated, wide stereo tail).
 constexpr float kOutL[Fdn::kLines] = {kInvSqrt8, -kInvSqrt8, kInvSqrt8,  kInvSqrt8,
                                        -kInvSqrt8, kInvSqrt8, -kInvSqrt8, -kInvSqrt8};
@@ -53,15 +57,19 @@ inline void Hadamard8(float* x)
 
 const float Fdn::kRatios[Fdn::kLines] = {0.597535f, 0.713604f, 0.784277f, 0.878319f,
                                          0.963101f, 1.220277f, 1.349049f, 1.493838f};
+const float Fdn::kApShare[Fdn::kLines] = {0.1682f, 0.0911f, 0.1346f, 0.1168f,
+                                          0.1446f, 0.1293f, 0.1499f, 0.1405f};
 
 bool Fdn::Init(Arena& arena, float sample_rate)
 {
     for(int i = 0; i < kLines; i++)
     {
         float* mem = arena.Allocate(kLineSize);
-        if(mem == nullptr)
+        float* ap  = arena.Allocate(kApSize);
+        if(mem == nullptr || ap == nullptr)
             return false;
         lines_[i].Init(mem, kLineSize);
+        aps_[i].Init(ap, kApSize);
         dc_[i].Init(kDcHz, sample_rate);
     }
     sr_ = sample_rate;
@@ -75,7 +83,9 @@ void Fdn::ResetState()
     for(int i = 0; i < kLines; i++)
     {
         dc_[i].Reset();
-        gain_[i]     = 0.f;
+        shelf_[i].Reset();
+        g_lo_[i]     = 0.f;
+        g_hi_[i]     = 0.f;
         glide_lp_[i] = 0.f;
     }
     agc_.Reset();
@@ -94,63 +104,80 @@ float Fdn::LoopRms() const
     return std::sqrt(agc_.Envelope());
 }
 
-void Fdn::Process(const float* in_l,
-                  const float* in_r,
-                  float*       wet_l,
-                  float*       wet_r,
-                  size_t       n,
-                  float        mean_length,
-                  float        db_per_sample)
+void Fdn::Process(const float*      in_l,
+                  const float*      in_r,
+                  float*            wet_l,
+                  float*            wet_r,
+                  size_t            n,
+                  const FdnTargets& t)
 {
     if(n == 0)
         return;
 
-    // Target gains for the end of this block.
-    float g_end[kLines];
+    // Shelf gains for the end of this block (per loop: its total length).
+    float lo_end[kLines], hi_end[kLines];
     for(int i = 0; i < kLines; i++)
     {
-        const float len = kRatios[i] * mean_length;
-        g_end[i]        = std::pow(10.f, db_per_sample * len * 0.05f);
+        const float len = kRatios[i] * t.mean_length;
+        lo_end[i]       = std::pow(10.f, t.db_lo * len * 0.05f);
+        hi_end[i]       = std::pow(10.f, t.db_hi * len * 0.05f);
     }
+    const float coeff_end = OnePoleTptCoeff(t.damp_hz, sr_);
     if(first_block_)
     {
-        mean_len_ = mean_length;
+        mean_len_   = t.mean_length;
+        damp_coeff_ = coeff_end;
+        ap_gain_    = t.ap_gain;
         for(int i = 0; i < kLines; i++)
-            gain_[i] = g_end[i];
+        {
+            g_lo_[i] = lo_end[i];
+            g_hi_[i] = hi_end[i];
+        }
         first_block_ = false;
     }
 
-    const float inv_n    = 1.f / static_cast<float>(n);
-    const float len_step = (mean_length - mean_len_) * inv_n;
+    const float inv_n      = 1.f / static_cast<float>(n);
+    const float len_step   = (t.mean_length - mean_len_) * inv_n;
+    const float coeff_step = (coeff_end - damp_coeff_) * inv_n;
+    const float ap_step    = (t.ap_gain - ap_gain_) * inv_n;
 
     // Shrink speed of the longest line, normalised to the slew limit.
-    const float shrink   = Clamp(-len_step * kRatios[kLines - 1] / (0.5f), 0.f, 1.f);
-    const float glide_a  = 1.f - (1.f - kGlideLpMinCoeff) * shrink;
-    float       g_step[kLines];
-    for(int i = 0; i < kLines; i++)
-        g_step[i] = (g_end[i] - gain_[i]) * inv_n;
+    const float shrink  = Clamp(-len_step * kRatios[kLines - 1] / (0.5f), 0.f, 1.f);
+    const float glide_a = 1.f - (1.f - kGlideLpMinCoeff) * shrink;
 
-    float len = mean_len_;
-    float g[kLines];
+    float line_share[kLines], ap_share[kLines], lo_step[kLines], hi_step[kLines];
+    float g_lo[kLines], g_hi[kLines];
     for(int i = 0; i < kLines; i++)
-        g[i] = gain_[i];
+    {
+        line_share[i] = kRatios[i] * (1.f - kApShare[i]);
+        ap_share[i]   = kRatios[i] * kApShare[i];
+        lo_step[i]    = (lo_end[i] - g_lo_[i]) * inv_n;
+        hi_step[i]    = (hi_end[i] - g_hi_[i]) * inv_n;
+        g_lo[i]       = g_lo_[i];
+        g_hi[i]       = g_hi_[i];
+    }
 
+    float len     = mean_len_;
+    float coeff   = damp_coeff_;
+    float ap_gain = ap_gain_;
     float agc_min = 1.f;
 
     for(size_t s = 0; s < n; s++)
     {
         len += len_step;
+        coeff += coeff_step;
+        ap_gain += ap_step;
 
         float y[kLines];
         if(interp_ == Interp::kLagrange6)
         {
             for(int i = 0; i < kLines; i++)
-                y[i] = lines_[i].ReadLagrange6(kRatios[i] * len);
+                y[i] = lines_[i].ReadLagrange6(line_share[i] * len);
         }
         else
         {
             for(int i = 0; i < kLines; i++)
-                y[i] = lines_[i].ReadHermite(kRatios[i] * len);
+                y[i] = lines_[i].ReadHermite(line_share[i] * len);
         }
 
         float wl = 0.f, wr = 0.f, power = 0.f;
@@ -169,9 +196,11 @@ void Fdn::Process(const float* in_l,
         float z[kLines];
         for(int i = 0; i < kLines; i++)
         {
-            g[i] += g_step[i];
+            g_lo[i] += lo_step[i];
+            g_hi[i] += hi_step[i];
             glide_lp_[i] += glide_a * (y[i] - glide_lp_[i]);
-            z[i] = SoftKnee(dc_[i].Process(glide_lp_[i]) * g[i] * agc, kLoopKnee);
+            const float d = shelf_[i].Process(dc_[i].Process(glide_lp_[i]), coeff, g_lo[i], g_hi[i]);
+            z[i]          = SoftKnee(d * agc, kLoopKnee);
         }
 
         Hadamard8(z);
@@ -179,12 +208,20 @@ void Fdn::Process(const float* in_l,
         const float xl = kInputGain * in_l[s];
         const float xr = kInputGain * in_r[s];
         for(int i = 0; i < kLines; i++)
-            lines_[i].Write(kInvSqrt8 * z[i] + kInL[i] * xl + kInR[i] * xr);
+        {
+            const float v = kInvSqrt8 * z[i] + kInL[i] * xl + kInR[i] * xr;
+            lines_[i].Write(aps_[i].Process(v, ap_share[i] * len, kApSign[i] * ap_gain));
+        }
     }
 
-    mean_len_ = mean_length;
+    mean_len_   = t.mean_length;
+    damp_coeff_ = coeff_end;
+    ap_gain_    = t.ap_gain;
     for(int i = 0; i < kLines; i++)
-        gain_[i] = g_end[i];
+    {
+        g_lo_[i] = lo_end[i];
+        g_hi_[i] = hi_end[i];
+    }
     agc_min_ = agc_min;
 }
 } // namespace aether

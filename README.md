@@ -8,10 +8,11 @@ zu riesigen Hallen, von Room über Hall und Plate bis zu schwebenden,
 shimmerartigen Flächen. Bei maximalem Decay kippt er kontrolliert in
 Selbstoszillation und Drones. Bedient wird alles über Regler.
 
-> **Status:** in Entwicklung. Fertig: Schritt 1 (Hardware-Test) und Schritt 2
-> (FDN-Kern mit Size und Decay inkl. Hold und Bloom, Mix). Absorb, Pre-Delay,
-> Tilt, Modulation, Reverse und die Charaktermodi folgen. Das vollständige
-> Handbuch entsteht in Schritt 9.
+> **Status:** in Entwicklung. Fertig: Schritt 1 (Hardware-Test), Schritt 2
+> (FDN-Kern mit Size und Decay inkl. Hold und Bloom, Mix) und Schritt 3
+> (Absorb: Diffusion, Dämpfung, Eingangsdiffusor, frühe Reflexionen).
+> Pre-Delay, Tilt, Modulation, Reverse und die Charaktermodi folgen. Das
+> vollständige Handbuch entsteht in Schritt 9.
 
 ## Inspiration
 

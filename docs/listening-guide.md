@@ -3,6 +3,26 @@
 Zu jedem Entwicklungsschritt: welche Dateien anhören und worauf achten.
 Die Dateien erzeugt `build/desktop/aether_render` in `renders/`.
 
+## Schritt 3: Absorb
+
+Neu: Absorb. Bis 10 Uhr (0,3) steigt die Diffusion, danach die Dämpfung.
+Noch aus: Pre-Delay, Tilt, Modulation, Reverse, Charaktermodi. Ohne
+Modulation kann ein großer, dichter Hall noch etwas „stehend“ klingen; das
+löst Schritt 6.
+
+| Datei | Worauf achten |
+|---|---|
+| `demos/absorb_diffusion.wav` | Claps, Absorb wandert von ganz links bis 10 Uhr: Am Anfang hört man einzelne Echos (körnig, flatternd), am Ende ein dichtes, weiches Rauschen ohne Einzelechos. Klingt es irgendwo metallisch, nach Feder oder Röhre? |
+| `demos/absorb_damping.wav` | Melodie, Absorb wandert von 10 Uhr bis Rechtsanschlag: Der Hall wird dunkler und kürzer, die Bässe bleiben am längsten. Wird er dumpf-dröhnend oder „mulmig“? |
+| `demos/hold_absorb.wav` | Hold mit viel Absorb: Die Fläche steht, die Höhen verschwinden in wenigen Sekunden, der Körper bleibt. |
+| `plate/clap.wav`, `plate/impulse.wav` | Plate (Absorb 0,3, volle Diffusion, keine Dämpfung): hell, dicht, ohne Flatterecho. |
+| `room/drums.wav` | Room (Absorb 0,7): kurzer, dunkler Raum. Bleibt der Groove trocken genug? |
+| `coffin/clap.wav` vs. `coffin_dark/clap.wav` | Winzige Kiste hell gegen gedämpft. |
+| `hall/melody.wav`, `ambient/chord.wav` | Natürlicher Ausklang: Die Höhen verklingen vor den Mitten, ohne dass einzelne Töne nachklingen. |
+
+Im Browser-Hörtest: Preset Plate, Clap, Absorb von ganz links nach 10 Uhr
+drehen; danach Preset Hall mit der Melodie und Absorb langsam nach rechts.
+
 ## Schritt 2: FDN-Kern, Size und Decay
 
 Noch nicht aktiv: Absorb (keine Diffusion, keine Dämpfung), Pre-Delay, Tilt,

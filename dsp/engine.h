@@ -9,6 +9,7 @@
 #include <cstdint>
 
 #include "arena.h"
+#include "early.h"
 #include "fdn.h"
 #include "loop_dynamics.h"
 #include "smoother.h"
@@ -22,7 +23,7 @@ struct Controls
     float size     = 0.5f;
     float decay    = 0.5f;
     float predelay = 0.f;  // step 4
-    float absorb   = 0.f;  // step 3
+    float absorb   = 0.f;  // 0..0.3 diffusion, 0.3..1 damping
     float tilt     = 0.5f; // step 5, 0.5 = flat
     float depth    = 0.5f; // step 6, 0.5 = no modulation
     int   speed     = 0;   // step 6: 0 slow, 1 medium, 2 fast
@@ -35,7 +36,8 @@ struct Telemetry
     float    out_peak[2]  = {0.f, 0.f}; // peak of the last block
     float    loop_rms     = 0.f;        // per-line RMS inside the loop
     float    agc_gain     = 1.f;        // < 1 when the loop AGC is working
-    float    t60          = 0.f;        // nominal T60 (s), INFINITY on hold
+    float    t60          = 0.f;        // nominal T60 below the damping corner (s), INFINITY on hold
+    float    t60_hf       = 0.f;        // ... above the damping corner
     uint32_t faults       = 0;          // number of NaN/Inf recoveries
     bool     recovering   = false;
 };
@@ -45,7 +47,11 @@ class Engine
   public:
     static constexpr size_t kMaxBlock = 128;
 
-    static constexpr size_t MemoryFloats() { return Fdn::MemoryFloats() + 64; }
+    static constexpr size_t MemoryFloats()
+    {
+        return Fdn::MemoryFloats() + InputDiffuser::MemoryFloats()
+               + EarlyReflections::MemoryFloats() + 64;
+    }
 
     // `memory` must hold MemoryFloats() floats and be zeroed by the caller
     // (SDRAM is not cleared by the startup code). Returns false if too small.
@@ -76,13 +82,17 @@ class Engine
 
     float sr_ = 48000.f;
     Arena arena_;
-    Fdn   fdn_;
+    Fdn              fdn_;
+    InputDiffuser    diffuser_;
+    EarlyReflections er_;
 
     DynamicSmoother size_smooth_;
     OnePole         decay_smooth_;
     OnePole         mix_smooth_;
+    OnePole         absorb_smooth_;
     Ramp            dry_ramp_;
     Ramp            wet_ramp_;
+    Ramp            er_ramp_;
     DcBlocker       in_dc_[2];
     float           mean_len_ = 0.f;
     float           len_vel_  = 0.f; // samples per sample
@@ -98,6 +108,8 @@ class Engine
     float wet_r_[kMaxBlock];
     float fdn_in_l_[kMaxBlock];
     float fdn_in_r_[kMaxBlock];
+    float er_l_[kMaxBlock];
+    float er_r_[kMaxBlock];
 
     Telemetry tele_;
 };

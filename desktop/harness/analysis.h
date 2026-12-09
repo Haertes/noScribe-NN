@@ -52,7 +52,7 @@ std::vector<double> EnergyDecayCurve(const StereoBuffer& b, size_t from);
 // (T20: -5..-25 dB). Returns a negative value if the range is not reached.
 double T60FromEdc(const std::vector<double>& edc, int sample_rate, double hi_db = -5.0, double lo_db = -25.0);
 
-// Octave band (2nd-order band-pass, Q = 1.41) applied to both channels.
+// Octave band (fc/sqrt2 .. fc*sqrt2, 36 dB/octave skirts) applied to both channels.
 StereoBuffer BandPass(const StereoBuffer& b, int sample_rate, double centre_hz);
 
 // Largest 5 ms burst of energy above `hp_hz`, relative to the mean total
@@ -65,4 +65,21 @@ double MaxClickScore(const std::vector<float>& x, int sample_rate, size_t from, 
 
 // T60 in one octave band (impulse response starting at `from`).
 double BandT60(const StereoBuffer& ir, int sample_rate, size_t from, double centre_hz);
+
+// Mixing time: seconds from the first non-zero sample until the normalised
+// echo density over a sliding window first reaches `threshold` (1 = as dense
+// as Gaussian noise). Returns -1 if it never does.
+double MixingTime(const std::vector<float>& x, int sample_rate, double threshold = 0.9,
+                  double window_s = 0.02);
+
+// Metallic ringing detector: decay time of every 11.7 Hz bin (STFT, T30-like
+// fit) compared to the median of its 1/3 octave. Single modes that ring much
+// longer than their neighbours sound metallic.
+struct RingingStats
+{
+    double p99            = 0.0; // 99th percentile of bin T60 / local median
+    double share_over_1_3 = 0.0; // share of bins ringing > 1.3x longer
+};
+RingingStats Ringing(const std::vector<float>& ir, int sample_rate, double lo_hz = 200.0,
+                     double hi_hz = 8000.0);
 } // namespace harness

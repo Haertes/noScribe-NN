@@ -109,6 +109,85 @@ inline float NominalT60(float decay, float mean_length, float sample_rate)
     return 60.f / (-db * sample_rate);
 }
 
+// -------------------------------------------------------------- Absorb ----
+// One knob, two stages (like the inspiration):
+//   0 .. kDiffusionEnd : diffusion rises from none to full, no damping
+//   kDiffusionEnd .. 1 : full diffusion, damping rises: the damping corner
+//                        falls, high frequencies decay much faster than lows,
+//                        and the low-frequency T60 itself shortens.
+// The HF decay also gets an absolute floor rate, so even held or blooming
+// drones darken when Absorb is up.
+constexpr float kDiffusionEnd    = 0.3f;   // 10:00 on the knob
+constexpr float kLoopApGainMax   = 0.5f;   // in-loop allpass at full diffusion (higher
+                                           // gains make narrow bands ring, see fdn.h)
+constexpr float kInputApGainMax  = 0.7f;   // input diffuser at full diffusion
+constexpr float kDampCornerMaxHz = 10000.f;
+constexpr float kDampCornerMinHz = 1200.f;
+constexpr float kDampHfRatioMin  = 0.08f;  // T60_hf / T60_lf at full Absorb
+constexpr float kDampLfFactorMin = 0.75f;  // T60_lf multiplier at full Absorb (the
+                                           // shelf's gentle slope shortens lows further)
+constexpr float kDampHfFloorRate = 24.f;   // dB/s extra HF decay at full Absorb
+constexpr float kErHfRatioExp    = 0.5f;   // early reflections are damped more gently
+
+// Diffusion amount 0..1.
+inline float Diffusion(float absorb)
+{
+    return Clamp(absorb / kDiffusionEnd, 0.f, 1.f);
+}
+
+// Damping amount 0..1.
+inline float Damping(float absorb)
+{
+    return Clamp((absorb - kDiffusionEnd) / (1.f - kDiffusionEnd), 0.f, 1.f);
+}
+
+inline float DampCornerHz(float damping)
+{
+    return kDampCornerMaxHz * std::pow(kDampCornerMinHz / kDampCornerMaxHz, damping);
+}
+
+inline float DampHfRatio(float damping)
+{
+    return std::pow(kDampHfRatioMin, damping);
+}
+
+inline float DampLfFactor(float damping)
+{
+    return 1.f - (1.f - kDampLfFactorMin) * damping;
+}
+
+// Loop decay below and above the damping corner, in dB per sample of delay
+// (see LoopDbPerSample). A line of length L gets the shelf gains
+// 10^(lo * L / 20) and 10^(hi * L / 20), so every line decays at the same
+// rate in each band (no colouration from unequal line losses).
+struct LoopDecay
+{
+    float lo;
+    float hi;
+};
+
+inline LoopDecay LoopDecayRates(float decay, float absorb, float mean_length, float sample_rate)
+{
+    const float u  = Damping(absorb);
+    float       lo = LoopDbPerSample(decay, mean_length, sample_rate);
+    float       hi = lo;
+    if(lo < 0.f)
+    {
+        lo /= DampLfFactor(u);
+        hi = lo / DampHfRatio(u);
+    }
+    hi -= kDampHfFloorRate * u * u / sample_rate;
+    return {lo, hi};
+}
+
+// T60 (s) for a decay rate in dB per sample; infinite for rate >= 0.
+inline float T60FromDbPerSample(float db_per_sample, float sample_rate)
+{
+    if(db_per_sample >= 0.f)
+        return INFINITY;
+    return 60.f / (-db_per_sample * sample_rate);
+}
+
 // ---------------------------------------------------------- Wet level ----
 // A longer or smaller room stores more energy and would get much louder.
 // Part of that growth is compensated (kWetNormExp = 0 none, 0.5 full) so the
@@ -116,10 +195,13 @@ inline float NominalT60(float decay, float mean_length, float sample_rate)
 constexpr float kWetGain      = 3.4f;
 constexpr float kWetNormExp   = 0.3f;
 constexpr float kWetNormMaxT60 = 30.f; // plateau / bloom count as 30 s
+// Early reflections are not stored energy, so they bypass the normalisation.
+constexpr float kErGain = 0.5f;
 
-inline float WetNormGain(float decay, float mean_length, float sample_rate)
+// `db_per_sample`: the low-band loop decay (LoopDecayRates().lo).
+inline float WetNormGain(float db_per_sample, float mean_length, float sample_rate)
 {
-    float db = LoopDbPerSample(decay, mean_length, sample_rate);
+    float       db     = db_per_sample;
     const float db_cap = -60.f / (kWetNormMaxT60 * sample_rate);
     if(db > db_cap)
         db = db_cap;

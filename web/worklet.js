@@ -60,6 +60,7 @@ class AetherProcessor extends AudioWorkletProcessor {
         type: 'tele',
         peak: [this.peakL, this.peakR],
         t60: this.ex.av_tele(2),
+        t60hf: this.ex.av_tele(7),
         agc: this.agcMin,
         faults: this.ex.av_tele(5),
         recovering: this.ex.av_tele(6) > 0.5,
