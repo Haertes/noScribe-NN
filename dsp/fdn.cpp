@@ -155,11 +155,11 @@ void Fdn::Process(const float*      in_l,
     const float sh_step    = (t.shimmer - shimmer_gain_) * inv_n;
     const bool  shimmer_on = t.shimmer > 0.f || shimmer_gain_ > 0.f;
 
-    // Character switch: crossfade the saturator curves.
-    if(t.curve.knee_pos != curve_to_.knee_pos || t.curve.ceil_pos != curve_to_.ceil_pos
-       || t.curve.knee_neg != curve_to_.knee_neg || t.curve.ceil_neg != curve_to_.ceil_neg)
+    // Character switch: the saturator curve glides from where it is now
+    // (also from the middle of an earlier glide) to the new one.
+    if(t.curve != curve_to_)
     {
-        curve_from_ = curve_mix_ < 0.5f ? curve_from_ : curve_to_;
+        curve_from_ = LerpCurve(curve_from_, curve_to_, curve_mix_);
         curve_to_   = t.curve;
         curve_mix_  = 0.f;
     }
@@ -242,19 +242,19 @@ void Fdn::Process(const float*      in_l,
         agc_min         = agc < agc_min ? agc : agc_min;
 
         float z[kLines];
-        const float cmix = curve_mix_;
-        curve_mix_       = curve_mix_ + curve_inc_ < 1.f ? curve_mix_ + curve_inc_ : 1.f;
+        SatCurve curve = curve_to_;
+        if(curve_mix_ < 1.f)
+        {
+            curve_mix_ = curve_mix_ + curve_inc_ < 1.f ? curve_mix_ + curve_inc_ : 1.f;
+            curve      = LerpCurve(curve_from_, curve_to_, curve_mix_);
+        }
         for(int i = 0; i < kLines; i++)
         {
             g_lo[i] += lo_step[i];
             g_hi[i] += hi_step[i];
             glide_lp_[i] += glide_a * (y[i] - glide_lp_[i]);
             const float u = agc * shelf_[i].Process(glide_lp_[i], coeff, g_lo[i], g_hi[i]);
-            float       v;
-            if(oversampling_)
-                v = sat_[i].Process(u, curve_from_, curve_to_, cmix);
-            else
-                v = Saturate(u, curve_from_) + cmix * (Saturate(u, curve_to_) - Saturate(u, curve_from_));
+            const float v = oversampling_ ? sat_[i].Process(u, curve) : Saturate(u, curve);
             // DC blocker behind the saturator: the asymmetric Warm/Drive
             // curves create DC on every pass, which must not reach the lines
             // (and from there the output).

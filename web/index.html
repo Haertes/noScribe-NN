@@ -98,7 +98,7 @@ footer{color:var(--muted);font-size:14px}
 <header class="band top"><div class="wrap toprow">
   <div>
     <h1>Aether Versio – Hörtest</h1>
-    <p class="lead">Schritt 8 im Browser: alle Regler und Schalter des Moduls, jetzt auch der Charakter (Clean, Warm, Drive), laufen im echten Hallkern, demselben C++-Code wie in der Firmware, hier als WebAssembly. Kopfhörer empfohlen, Lautstärke erst leise.</p>
+    <p class="lead">Die fertige Firmware im Browser: alle Regler, Schalter und LEDs des Moduls laufen im echten Hallkern, demselben C++-Code wie im Modul, hier als WebAssembly. Unter jedem Regler steht seine Uhrzeit-Stellung, damit sich Einstellungen 1:1 aufs Modul übertragen lassen. Kopfhörer empfohlen, Lautstärke erst leise.</p>
     <div id="status" role="status">Audio ist aus. Mit „Audio starten“ oder „Abspielen“ geht es los.</div>
   </div>
   <button class="primary" id="start">Audio starten</button>
@@ -151,8 +151,16 @@ footer{color:var(--muted);font-size:14px}
       <label class="row" style="gap:6px;font-size:15px">Lautstärke <input type="range" id="vol" min="-36" max="0" step="1" value="-6"> <span id="volv" class="num" style="min-width:3.5em">−6 dB</span></label>
     </div>
     <div class="row" role="group" aria-label="Presets">
-      <span class="lbl">Presets aus den Beispiel-Settings (setzen alle Regler)</span>
+      <span class="lbl">Beispiel-Settings (setzen alle Regler und Schalter)</span>
       <span id="presets" class="row"></span>
+    </div>
+    <div class="row" role="group" aria-label="Patch-Ideen Techno">
+      <span class="lbl">Patch-Ideen Techno</span>
+      <span id="presets-techno" class="row"></span>
+    </div>
+    <div class="row" role="group" aria-label="Patch-Ideen Ambient">
+      <span class="lbl">Patch-Ideen Ambient</span>
+      <span id="presets-ambient" class="row"></span>
     </div>
     <div class="meters" aria-label="Ausgangspegel">
       <span>L</span><div class="bar"><i id="barL"></i></div><span class="num" id="dbL">–</span>
@@ -169,49 +177,51 @@ footer{color:var(--muted);font-size:14px}
 
 <section class="band" style="padding-top:0"><div class="wrap notes">
   <div>
-    <h2>Was schon läuft</h2>
+    <h2>Regler und Schalter</h2>
     <p><b>Size</b>: mittlere Leitungslänge 1,5 bis 150 ms. Beim Drehen gleiten alle Tonhöhen gemeinsam (Doppler), auch bei schnellen Sprüngen ohne Knacken.</p>
-    <p><b>Decay</b>: bis etwa 3 Uhr endlicher Nachhall, dann Hold (steht), ganz rechts Bloom: der Hall schwillt zum Drone an und bleibt begrenzt.</p>
+    <p><b>Decay</b>: bis knapp 4 Uhr endlicher Nachhall, von knapp 4 bis gut 4 Uhr Hold (steht, neues Material schichtet sich darüber), darüber Bloom: der Hall schwillt zum Drone an und bleibt begrenzt.</p>
     <p><b>Absorb</b>: bis 10 Uhr steigt die Diffusion (der Einsatz wird von körnig zu dicht), danach die Dämpfung: der Hall wird dunkler und kürzer, auch Hold-Flächen dunkeln ab.</p>
     <p><b>Pre-Delay</b>: 7 bis 500 ms vor dem ganzen Hall, das trockene Signal bleibt unverzögert. Schnelles Drehen verbiegt die Tonhöhe wie bei Band, ohne Knacken.</p>
     <p><b>Tilt</b>: Klangwaage nur für den Hall, Mitte neutral; rechts heller und schlanker, links dunkler und voller.</p>
     <p><b>Mix</b>: equal-power, links trocken. Danach ein Stereo-Limiter ab −2 dBFS, der den Ausgang sauber unter −0,5 dBFS hält.</p>
-    <p><b>Depth</b> (bipolar, Mitte aus): links ein Sinus-Chorus, jede der 8 Leitungen mit eigenem, leicht verstimmtem LFO; rechts zufällige, weiche Bewegung, die den Raum „atmen“ lässt; ganz rechts (ab etwa 2:30 Uhr) kommt der Oktav-Shimmer dazu. <b>Modulation</b> (Schalter): langsam 0,5 Hz, mittel 7 Hz, schnell 45 Hz. Die Tonhöhenschwankung ist bei allen Tempi gleich groß.</p>
+    <p><b>Depth</b> (bipolar, Mitte aus): links ein Sinus-Chorus, jede der 8 Leitungen mit eigenem, leicht verstimmtem LFO; rechts zufällige, weiche Bewegung, die den Raum „atmen“ lässt; ganz rechts (ab etwa 4 Uhr) kommt der Oktav-Shimmer dazu. <b>Modulation</b> (Schalter): langsam 0,5 Hz, mittel 7 Hz, schnell 45 Hz. Die Tonhöhenschwankung ist bei allen Tempi gleich groß.</p>
     <p><b>Reverse</b> (Taster rastet ein): der Hall bekommt das Eingangssignal rückwärts, in Stücken von 42 bis 500 ms; die Länge stellt dann das Pre-Delay-Poti ein. Ein- und Ausschalten blendet in 20 ms über. Am Modul schaltet zusätzlich der Gate-Eingang (solange high).</p>
     <p><b>Charakter</b> (Schalter): bestimmt, wie die Schleife laute Signale begrenzt. <b>Clean</b>: eine unhörbare Regelung hält den Pegel, der Klang bleibt sauber. <b>Warm</b>: weiche, unsymmetrische Sättigung, vor allem 2. Oberton; hörbar bei Hold, Bloom und lauten Signalen. <b>Drive</b>: kräftige Sättigung, die Schleife knurrt und verdichtet. Leise Signale klingen in allen drei Stellungen gleich. Die Sättigung läuft mit doppelter Abtastrate, damit hohe Töne kein Aliasing in die Schleife falten. Nach dem Umschalten zeigen die Pegel-LEDs kurz den Modus: weiß, bernstein, rot.</p>
   </div>
   <div>
-    <h2>Probier das</h2>
+    <h2>Testplan</h2>
+    <p>Signal wählen, Preset drücken, Regler bewegen. Was auffällt, gleich mit Preset und Uhrzeit notieren.</p>
     <ol>
-      <li>Clap oder Impuls, Preset Plate, Absorb ganz links und dann auf 10 Uhr: von einzelnen Echos zu dichtem Rauschen.</li>
-      <li>Melodie, Preset Hall, Absorb langsam nach rechts: der Hall wird dunkler und kürzer, ohne zu dröhnen.</li>
-      <li>Melodie, Preset Ambient, Tilt ganz nach links und ganz nach rechts: dunkle Wolke gegen helle Glasfläche, bei etwa gleicher Lautstärke.</li>
-      <li>Drums, Preset Room, Pre-Delay langsam hoch: der Hall löst sich vom Schlag; schnell gedreht jault er wie ein Band.</li>
-      <li>Akkord, Preset Hall, dann Size langsam drehen: koordinierte Glides.</li>
-      <li>Size schnell von rechts nach links: der Hall rauscht nach oben weg, ohne Zirpen.</li>
-      <li>Preset Hold, Melodie mehrmals abspielen: die Fläche steht und schichtet sich.</li>
-      <li>Decay ganz nach rechts (Heaven): Bloom. Klingt es rau, pumpt es?</li>
-      <li>Drums mit Room oder Plate, „alle 3,75 s“: Techno-Tauglichkeit.</li>
-      <li>Clap, Size auf 9 Uhr, Decay 1 Uhr, Depth Mitte und dann 10 Uhr oder 2 Uhr: der metallische Kammerklang wird glatt.</li>
-      <li>Melodie, Preset Hall, Depth ganz nach links, Tempo langsam/mittel/schnell: Chorus, Vibrato, Schimmern.</li>
-      <li>Akkord, Preset Shimmer, Decay auf 3 Uhr (Hold): eine endlos steigende Fläche.</li>
-      <li>Melodie, Preset Reverse: rückwärts angeschwollene Töne. Dann Size und Decay hoch: rückwärts in einen Hall.</li>
-      <li>Drums, Preset Room, „alle 3,75 s“, Reverse im Takt an- und ausschalten.</li>
-      <li>Akkord, Preset Drone, Charakter Clean, Warm, Drive: gleicher Drone, drei Farben. Klickt das Umschalten?</li>
-      <li>Drums, Preset Room, Decay auf 2 Uhr, „alle 3,75 s“, Lautstärke der Quelle hoch: Drive gegen Clean.</li>
+      <li><b>Räume:</b> Clap, nacheinander Coffin, Room, Plate, Hall, Ambient. Glaubwürdig? Wo metallisch, wo zu dünn?</li>
+      <li><b>Diffusion:</b> Clap, Plate, Absorb von 7 auf 10 Uhr: von Echos zu dichtem Rauschen. Ab wann dicht genug?</li>
+      <li><b>Dämpfung:</b> Melodie, Hall, Absorb langsam nach rechts: dunkler und kürzer, ohne zu dröhnen?</li>
+      <li><b>Tilt:</b> Melodie, Ambient, Tilt ganz links und ganz rechts: bleibt die Lautstärke ungefähr gleich?</li>
+      <li><b>Size:</b> Akkord, Hall, Size langsam drehen, dann schnell: schöne Glides? Zirpt oder knackt etwas?</li>
+      <li><b>Pre-Delay:</b> Drums, Room, Pre-Delay hoch: löst sich der Hall vom Schlag? Schnell gedreht: Bandjaulen statt Knacken?</li>
+      <li><b>Hold:</b> Melodie, Hold, mehrmals abspielen: steht die Fläche, ohne lauter oder leiser zu werden?</li>
+      <li><b>Bloom:</b> Akkord, Heaven und Drone: zu rau, pumpt es, wird es zu laut?</li>
+      <li><b>Modulation:</b> Melodie, Hall, Depth ganz links und ganz rechts, Tempo langsam, mittel, schnell: zu viel, zu wenig, zu körnig?</li>
+      <li><b>Shimmer:</b> Akkord, Shimmer-Wolke, dann Decay auf 4 Uhr (Hold): zu hell, zu laut, zu wenig?</li>
+      <li><b>Reverse:</b> Melodie mit Reverse und Reverse-Swells; Drums mit Reverse-Throw, Taster im Takt drücken: sauber rückwärts? Pumpt es an den Stückgrenzen?</li>
+      <li><b>Charakter:</b> Akkord, Drone, Clean, Warm, Drive; Drums mit Dub-Platte. Warm runder, Drive rauer? Klickt das Umschalten? Stört, dass Drive etwas leiser ist?</li>
+      <li><b>Techno:</b> Drums, „alle 3,75 s“, alle Techno-Patches: taugt es im Track?</li>
+      <li><b>Ambient:</b> Melodie oder Akkord, alle Ambient-Patches.</li>
+      <li><b>Eigenes Material</b> über „Eigene Datei …“.</li>
     </ol>
+    <p>Feedback einfach im Chat schreiben, am besten so: „Hall, Melodie, Size 3 Uhr: flattert“.</p>
   </div>
   <div>
     <h2>Bedienung und Technik</h2>
     <ul>
-      <li>Regler: ziehen (Shift = fein), Mausrad, Pfeiltasten, Doppelklick = Grundstellung.</li>
+      <li>Regler: ziehen (Shift = fein), Mausrad, Pfeiltasten, Doppelklick = Grundstellung. Unter jedem Regler: Beschriftung am Modul und Stellung als Uhrzeit (7 Uhr = links, 5 Uhr = rechts).</li>
+      <li>LEDs wie am Modul: Modulation, Reverse, Pegel L/R. Nach dem Umschalten des Charakters zeigen die Pegel-LEDs kurz den Modus.</li>
       <li>Leertaste: Abspielen.</li>
       <li>Engine: WebAssembly-Build von <code>dsp/</code>, derselbe Code wie im Modul, 48 kHz, Steuerrate 750 Hz (Modul: 1 kHz).</li>
       <li>Eigene Dateien bleiben im Browser, nichts wird hochgeladen.</li>
     </ul>
   </div>
 </div></section>
-<footer class="band" style="padding-top:0"><div class="wrap">Aether Versio ist eine eigenständige Firmware für die Versio-Plattform. Stand: Schritt 8 von 9.</div></footer>
+<footer class="band" style="padding-top:0"><div class="wrap">Aether Versio ist eine eigenständige Firmware für die Versio-Plattform. Stand: alle 9 Schritte umgesetzt, bereit zum Hörtest.</div></footer>
 
 <script>
 {
@@ -236,6 +246,17 @@ const PRESETS = [
   ['Reverse', { mix: 1, size: 0, decay: 0, predelay: .9, absorb: 0, tilt: .5, depth: .5, reverse: true }],
   ['Heaven', { mix: .5, size: 1, decay: 1, predelay: 1, absorb: 0, tilt: .5, depth: .5 }],
   ['Drone', { mix: .7, size: .7, decay: 1, predelay: .2, absorb: .45, tilt: .5, depth: .5, character: 2 }],
+  // Patch ideas from the manual (README), same values as desktop/harness/presets.h.
+  ['Kick-Room', { mix: .3, size: .45, decay: .45, predelay: .55, absorb: .75, tilt: .65, depth: .5, speed: 1 }, 'techno'],
+  ['Metall-Kiste', { mix: .35, size: .08, decay: .62, predelay: 0, absorb: 0, tilt: .55, depth: .5, speed: 1, character: 2 }, 'techno'],
+  ['Dub-Platte', { mix: .45, size: .6, decay: .78, predelay: .7, absorb: .55, tilt: .4, depth: .62, speed: 0, character: 1 }, 'techno'],
+  ['Hold-Pad', { mix: .45, size: .85, decay: .91, predelay: .3, absorb: .6, tilt: .6, depth: .35, speed: 0 }, 'techno'],
+  ['Reverse-Throw', { mix: .55, size: .55, decay: .6, predelay: .62, absorb: .4, tilt: .55, depth: .5, speed: 1, reverse: true }, 'techno'],
+  ['Endlosfläche', { mix: .6, size: .9, decay: .91, predelay: .4, absorb: .5, tilt: .5, depth: .78, speed: 0 }, 'ambient'],
+  ['Shimmer-Wolke', { mix: .6, size: .92, decay: .85, predelay: .45, absorb: .4, tilt: .55, depth: 1, speed: 0 }, 'ambient'],
+  ['Chorus-Hall', { mix: .5, size: .8, decay: .72, predelay: .35, absorb: .45, tilt: .5, depth: .2, speed: 0 }, 'ambient'],
+  ['Reverse-Swells', { mix: .7, size: .8, decay: .7, predelay: .75, absorb: .35, tilt: .5, depth: .7, speed: 1, reverse: true }, 'ambient'],
+  ['Warmer Bloom', { mix: .65, size: .75, decay: 1, predelay: .25, absorb: .55, tilt: .45, depth: .3, speed: 0, character: 1 }, 'ambient'],
 ];
 const SIGNALS = [['chord', 'Akkord'], ['melody', 'Melodie'], ['drums', 'Drums'], ['clap', 'Clap'], ['impulse', 'Impuls'], ['noise', 'Rauschen']];
 let reverse = false; // Reverse latch (read by the Pre-Delay label, so declared first)
@@ -290,6 +311,12 @@ function modAmounts(depth) {
 }
 
 /* ---------- knobs ---------- */
+// Knob position as a clock time on the module: 7 = fully CCW, 12 = centre, 5 = fully CW (quarter hours).
+function clockText(v) {
+  let q = Math.round((7 + 10 * v) * 4), h = Math.floor(q / 4), m = (q % 4) * 15;
+  const h12 = ((h - 1) % 12) + 1;
+  return h12 + (m ? ':' + String(m).padStart(2, '0') : '') + ' Uhr';
+}
 const byId = {};
 const polar = (a, r) => [50 + r * Math.sin(a * Math.PI / 180), 50 - r * Math.cos(a * Math.PI / 180)];
 function arc(a0, a1, r = 42) {
@@ -303,8 +330,8 @@ function buildKnob(k) {
   w.innerHTML = `<svg class="knob" viewBox="0 0 100 100" role="slider" tabindex="${k.on ? 0 : -1}" aria-label="${k.name}" aria-valuemin="0" aria-valuemax="100" ${k.on ? '' : 'aria-disabled="true"'}>
       <path class="track" d="${arc(-150, 150)}"/><path class="val"/>
       <g class="rot"><circle class="cap" cx="50" cy="50" r="31"/><line class="tick" x1="50" y1="24" x2="50" y2="36"/></g></svg>
-    <div class="kname">${k.name}</div><div class="khw">Panel: ${k.hw}</div><div class="kval"></div>`;
-  k.el = w; k.svg = w.querySelector('svg'); k.valEl = w.querySelector('.val'); k.rot = w.querySelector('.rot'); k.txt = w.querySelector('.kval');
+    <div class="kname">${k.name}</div><div class="khw">${k.hw} · <span class="kclock"></span></div><div class="kval"></div>`;
+  k.el = w; k.svg = w.querySelector('svg'); k.valEl = w.querySelector('.val'); k.rot = w.querySelector('.rot'); k.txt = w.querySelector('.kval'); k.clock = w.querySelector('.kclock');
   (k.big ? $('kbig') : $('ksmall')).appendChild(w);
   byId[k.id] = k;
   if (!k.on) return;
@@ -329,6 +356,7 @@ function drawKnob(k) {
   k.valEl.setAttribute('d', k.bi ? arc(0, a) : arc(-150, a));
   k.svg.setAttribute('aria-valuenow', Math.round(k.v * 100));
   k.txt.textContent = valText(k);
+  k.clock.textContent = clockText(k.v);
   k.svg.setAttribute('aria-valuetext', k.txt.textContent);
 }
 function setKnob(k, v, send = true) {
@@ -633,9 +661,11 @@ function drawSpec() {
 $('chips').innerHTML = SIGNALS.map(([id, n]) => `<button class="chip" data-s="${id}" aria-pressed="${id === current}">${n}</button>`).join('');
 function selectSource(id) { current = id; document.querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', b.dataset.s === id)); }
 $('chips').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) { selectSource(b.dataset.s); play(); } });
-$('presets').innerHTML = PRESETS.map(([n], i) => `<button class="pre" data-i="${i}" aria-pressed="false">${n}</button>`).join('');
+for (const [id, group] of [['presets', undefined], ['presets-techno', 'techno'], ['presets-ambient', 'ambient']]) {
+  $(id).innerHTML = PRESETS.map(([n, , g], i) => (g === group ? `<button class="pre" data-i="${i}" aria-pressed="false">${n}</button>` : '')).join('');
+}
 function markPreset(i) { document.querySelectorAll('.pre').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.i === i))); }
-$('presets').addEventListener('click', (e) => {
+function applyPreset(e) {
   const b = e.target.closest('.pre'); if (!b) return;
   const p = PRESETS[+b.dataset.i][1];
   KNOBS.forEach((k) => { if (p[k.id] !== undefined) setKnob(k, p[k.id]); });
@@ -643,7 +673,8 @@ $('presets').addEventListener('click', (e) => {
   setCharacter(p.character ?? 0);
   setReverse(!!p.reverse);
   markPreset(+b.dataset.i);
-});
+}
+['presets', 'presets-techno', 'presets-ambient'].forEach((id) => $(id).addEventListener('click', applyPreset));
 $('start').addEventListener('click', () => startAudio().catch(() => {}));
 $('play').addEventListener('click', play);
 $('stop').addEventListener('click', stopAll);

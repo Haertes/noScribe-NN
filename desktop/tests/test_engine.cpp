@@ -776,7 +776,12 @@ ModRun RunModulator(aether::Modulator& m, double seconds, size_t block,
     for(size_t pos = 0; pos < total; pos += block)
     {
         targets(static_cast<double>(pos) / kSr, t);
-        m.Process(block, t, buf);
+        if(!m.Process(block, t, buf))
+        {
+            for(size_t s = 0; s < block; s++)
+                for(int i = 0; i < L; i++)
+                    buf[s][i] = 0.f; // idle: no modulation at all
+        }
         for(size_t s = 0; s < block; s++)
         {
             for(int i = 0; i < L; i++)
@@ -1288,7 +1293,7 @@ void TestCharacter()
             sat.Reset();
             const auto clean = CurveOf(0);
             double     g, d;
-            SineResponse([&](float x) { return sat.Process(x, clean, clean, 1.f); }, hz, g, d);
+            SineResponse([&](float x) { return sat.Process(x, clean); }, hz, g, d);
             worst = std::max(worst, std::fabs(g));
             if(hz == 100.0)
                 delay_lf = d;
@@ -1354,7 +1359,7 @@ void TestCharacter()
             for(int i = 0; i < 200000; i++)
             {
                 const float x = (i / 64) % 2 ? big(rng) : (i % 2 ? 20.f : -20.f);
-                os_peak       = std::max(os_peak, static_cast<double>(std::fabs(sat.Process(x, c, c, 1.f))));
+                os_peak       = std::max(os_peak, static_cast<double>(std::fabs(sat.Process(x, c))));
             }
         }
         Check(linear, "exactly linear below the knees (all modes)");

@@ -3,6 +3,36 @@
 Zu jedem Entwicklungsschritt: welche Dateien anhören und worauf achten.
 Die Dateien erzeugt `build/desktop/aether_render` in `renders/`.
 
+## Schritt 9: Feinschliff, Review, Handbuch
+
+- **Handbuch:** in der README, mit Uhrzeit-Stellungen, LEDs,
+  Beispiel-Settings und je fünf Patch-Ideen für Techno und Ambient.
+  - Die Patch-Ideen gibt es auch als Presets im Renderer
+    (`--preset techno_room` usw.) und als Knöpfe auf der Hörtest-Seite.
+  - Unter jedem Regler der Seite steht die Uhrzeit-Stellung fürs Modul.
+- **Review:**
+  - **Echtzeit:** keine Allokation, keine Ausnahmen, Transzendente nur
+    pro Block.
+  - **Klicks:**
+    - Ein Charakterwechsel mitten in einer Überblendung konnte springen.
+      Jetzt gleitet die Kennlinie selbst, das spart nebenbei Rechenzeit.
+    - Ansonsten sind alle Wege rampen- oder gleitgeschützt.
+  - **Stabilität:** Die Ausgangsgrenze des Oversamplers ist berechnet und
+    getestet.
+- **Rechenlast:**
+  - Die Befehle pro Sample wurden mit callgrind gezählt (skalar, ohne SIMD,
+    wie auf dem Cortex-M7): ~5 900 im schlimmsten Fall (Drive, Shimmer,
+    Reverse, Bloom), ~5 350 ohne Modulation.
+  - Der ARM-Code ist statisch 5–25 % kürzer als der x86-Code. Daraus folgt
+    eine Schätzung von 45–65 % der 480 MHz. Den Messwert liefert der
+    Diagnosemodus am Modul.
+  - Neu: Die Modulation rechnet nicht, solange Depth in der Mitte steht.
+
+| Datei | Worauf achten |
+|---|---|
+| `techno_*/drums.wav` | Kick-Room, Metall-Kiste, Dub-Platte, Hold-Pad, Reverse-Throw mit Drums: Taugt es im Track? |
+| `ambient_*/melody.wav`, `ambient_*/chord.wav` | Endlosfläche, Shimmer-Wolke, Chorus-Hall, Reverse-Swells, Warmer Bloom. |
+
 ## Schritt 8: Charakter (Clean / Warm / Drive)
 
 Neu: der Charakter-Schalter (Panel LIM / DST / SHM). Er bestimmt, wie die
@@ -25,7 +55,8 @@ Schleife laute Signale begrenzt.
 - **Gleichanteil:** Die unsymmetrische Kennlinie erzeugt in jedem Umlauf
   Gleichspannung. Ein DC-Blocker direkt hinter dem Sättiger entfernt sie,
   bevor sie in die Leitungen läuft.
-- **Umschalten:** Die Kennlinien werden in 30 ms übergeblendet.
+- **Umschalten:** Die Kennlinie gleitet in 30 ms von einer Form zur anderen,
+  auch wenn mitten im Gleiten erneut umgeschaltet wird.
 - **LEDs:** Nach dem Umschalten zeigen die beiden Pegel-LEDs 1,5 s lang den
   Modus: Clean weiß, Warm bernstein, Drive rot (ruhig, anders als das
   flackernde Rot des Limiters).

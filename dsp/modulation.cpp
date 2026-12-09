@@ -67,10 +67,10 @@ float Modulator::NextRandom()
     return static_cast<float>(rng_ >> 8) * (2.f / 16777216.f) - 1.f;
 }
 
-void Modulator::Process(size_t n, const ModTargets& t, float (*out)[kLines])
+bool Modulator::Process(size_t n, const ModTargets& t, float (*out)[kLines])
 {
     if(n == 0)
-        return;
+        return false;
     const float nf    = static_cast<float>(n);
     const float inv_n = 1.f / nf;
 
@@ -93,6 +93,25 @@ void Modulator::Process(size_t n, const ModTargets& t, float (*out)[kLines])
         const float dr = kAmpSlew * nf * 3.f / period_;
         pd_cyc_ += Clamp(pd_cyc_tgt - pd_cyc_, -dc, dc);
         pd_rnd_ += Clamp(pd_rnd_tgt - pd_rnd_, -dr, dr);
+    }
+
+    const float f_led = sr_ / period_;
+    auto        advance_led = [&]() {
+        led_phase_ += (f_led > kLedFastHz ? f_led / 16.f : f_led) * nf / sr_;
+        led_phase_ -= std::floor(led_phase_);
+    };
+    if(!first_ && pd_cyc_ <= 0.f && pd_rnd_ <= 0.f)
+    {
+        bool idle = true;
+        for(int i = 0; i < kLines; i++)
+            idle = idle && amp_cyc_[i] <= 0.f && amp_rnd_[i] <= 0.f;
+        if(idle)
+        {
+            // Nothing to do: the phases pause, the excursions are all 0.
+            sig0_ = 0.f;
+            advance_led();
+            return false;
+        }
     }
 
     if(period_ != rot_period_)
@@ -174,9 +193,8 @@ void Modulator::Process(size_t n, const ModTargets& t, float (*out)[kLines])
 
     const float a0 = amp_cyc_[0] + amp_rnd_[0];
     sig0_          = a0 > 1e-6f ? Clamp(out[n - 1][0] / a0, -1.f, 1.f) : 0.f;
-    const float f  = sr_ / period_;
-    led_phase_ += (f > kLedFastHz ? f / 16.f : f) * nf / sr_;
-    led_phase_ -= std::floor(led_phase_);
+    advance_led();
+    return true;
 }
 
 bool Shimmer::Init(Arena& arena, float sample_rate)

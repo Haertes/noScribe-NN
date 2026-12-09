@@ -41,7 +41,10 @@ class Modulator
     void Reset();
 
     // Writes `n` per-sample delay offsets (samples) for every loop.
-    void Process(size_t n, const ModTargets& t, float (*out)[kLines]);
+    // Returns false (and leaves `out` untouched) while there is no modulation
+    // at all (Depth in the centre dead zone and every excursion back at 0):
+    // the caller then reads the lines unmodulated and saves the work.
+    bool Process(size_t n, const ModTargets& t, float (*out)[kLines]);
 
     // Telemetry: modulation signal of loop 0 (-1..1) and an LED phase that
     // runs at the LFO rate, divided down at fast speeds so it stays visible.

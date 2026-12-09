@@ -247,8 +247,8 @@ void Engine::ProcessChunk(const float*    in_l,
                       params::kInputApGainMax * diffusion);
     er_.Process(fdn_in_l_, fdn_in_r_, er_l_, er_r_, n, mean_len_, ft.damp_hz,
                 std::pow(params::DampHfRatio(damping), params::kErHfRatioExp));
-    mod_.Process(n, mt, mod_buf_);
-    fdn_.Process(fdn_in_l_, fdn_in_r_, wet_l_, wet_r_, n, ft, mod_buf_);
+    const bool modulated = mod_.Process(n, mt, mod_buf_);
+    fdn_.Process(fdn_in_l_, fdn_in_r_, wet_l_, wet_r_, n, ft, modulated ? mod_buf_ : nullptr);
     tele_.mod_signal = mod_.Signal0();
     tele_.mod_led    = mod_.LedPhase();
 

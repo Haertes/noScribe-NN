@@ -68,7 +68,22 @@ constexpr float kOversampledPeakBound = 5.93f;
 struct SatCurve
 {
     float knee_pos, ceil_pos, knee_neg, ceil_neg;
+
+    bool operator!=(const SatCurve& o) const
+    {
+        return knee_pos != o.knee_pos || ceil_pos != o.ceil_pos || knee_neg != o.knee_neg
+               || ceil_neg != o.ceil_neg;
+    }
 };
+
+// Curve between a (t = 0) and b (t = 1), parameter by parameter. Knee stays
+// below ceiling (both ends satisfy it), so every step is a valid curve: a
+// mode switch glides the curve instead of mixing two outputs.
+inline SatCurve LerpCurve(const SatCurve& a, const SatCurve& b, float t)
+{
+    return {a.knee_pos + t * (b.knee_pos - a.knee_pos), a.ceil_pos + t * (b.ceil_pos - a.ceil_pos),
+            a.knee_neg + t * (b.knee_neg - a.knee_neg), a.ceil_neg + t * (b.ceil_neg - a.ceil_neg)};
+}
 
 inline float Saturate(float x, const SatCurve& c)
 {
@@ -90,28 +105,11 @@ class OversampledSaturator
         odd1_ = 0.f;
     }
 
-    // `mix` blends curve a (0) and curve b (1) – used while switching modes.
-    float Process(float x, const SatCurve& a, const SatCurve& b, float mix)
+    float Process(float x, const SatCurve& c)
     {
         // Interpolate: y[2n] = A0(x), y[2n+1] = A1(x).
-        const float e = up0_.Process(x, kHalfbandA0);
-        const float o = up1_.Process(x, kHalfbandA1);
-        float       se, so;
-        if(mix <= 0.f)
-        {
-            se = Saturate(e, a);
-            so = Saturate(o, a);
-        }
-        else if(mix >= 1.f)
-        {
-            se = Saturate(e, b);
-            so = Saturate(o, b);
-        }
-        else
-        {
-            se = Saturate(e, a) + mix * (Saturate(e, b) - Saturate(e, a));
-            so = Saturate(o, a) + mix * (Saturate(o, b) - Saturate(o, a));
-        }
+        const float se = Saturate(up0_.Process(x, kHalfbandA0), c);
+        const float so = Saturate(up1_.Process(x, kHalfbandA1), c);
         // Decimate: y[n] = (A0(u[2n]) + A1(u[2n-1])) / 2.
         const float y = 0.5f * (dn0_.Process(se, kHalfbandA0) + dn1_.Process(odd1_, kHalfbandA1));
         odd1_         = so;
