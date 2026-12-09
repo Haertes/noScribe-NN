@@ -99,6 +99,58 @@ class Ramp
     float inc_    = 0.f;
 };
 
+// A value that follows its target like a mass on a spring: the rate of
+// change is limited to `max_slew` units per sample, it reaches full speed
+// within `accel_samples` and approaches the target with time constant
+// `tau_samples`. Used for delay times (units = samples): the read speed, and
+// with it the pitch, bends smoothly however the knob or CV jumps.
+class SlewGlide
+{
+  public:
+    void Init(float max_slew, float accel_samples, float tau_samples, float lo, float hi)
+    {
+        max_slew_ = max_slew;
+        accel_    = max_slew / accel_samples;
+        inv_tau_  = 1.f / tau_samples;
+        lo_       = lo;
+        hi_       = hi;
+    }
+
+    void Reset(float v)
+    {
+        x_ = Clamp(v, lo_, hi_);
+        v_ = 0.f;
+    }
+
+    // Advances by `n` samples towards `target`; returns the new value.
+    float Process(float target, size_t n)
+    {
+        const float nf    = static_cast<float>(n);
+        const float v_des = Clamp((target - x_) * inv_tau_, -max_slew_, max_slew_);
+        const float dv    = accel_ * nf;
+        v_ += Clamp(v_des - v_, -dv, dv);
+        x_ += v_ * nf;
+        if(x_ < lo_ || x_ > hi_)
+        {
+            x_ = Clamp(x_, lo_, hi_);
+            v_ = 0.f;
+        }
+        return x_;
+    }
+
+    float Value() const { return x_; }
+    float Velocity() const { return v_; }
+
+  private:
+    float max_slew_ = 0.33f;
+    float accel_    = 0.001f;
+    float inv_tau_  = 0.001f;
+    float lo_       = 0.f;
+    float hi_       = 1.f;
+    float x_        = 0.f;
+    float v_        = 0.f;
+};
+
 // Maps a pot/CV value so the outer `margin` of travel lands exactly on 0 / 1.
 inline float SnapEnds(float v, float margin = 0.015f)
 {

@@ -38,6 +38,23 @@ constexpr float kSizeMaxSlew = 0.33f;
 constexpr float kSizeAccelTime = 0.015f; // s from rest to full slew
 constexpr float kSizeGlideTau  = 0.03f;  // s
 
+// ----------------------------------------------------------- Pre-Delay ----
+// Exponential 7..500 ms (12:00 = ~59 ms), independent of Size. Delays the
+// whole wet path (early reflections and tail), never the dry signal.
+// Changes glide like Size: a fast move bends the pitch of what is in the
+// buffer (up to -1 octave / +7 semitones), it never clicks.
+constexpr float kPreDelayMinMs     = 7.f;
+constexpr float kPreDelayMaxMs     = 500.f;
+constexpr float kPreDelayMaxSlew   = 0.5f;   // samples per sample
+constexpr float kPreDelayAccelTime = 0.015f; // s from rest to full slew
+constexpr float kPreDelayGlideTau  = 0.03f;  // s
+
+inline float PreDelaySamples(float predelay, float sample_rate)
+{
+    return kPreDelayMinMs * 0.001f * sample_rate
+           * std::pow(kPreDelayMaxMs / kPreDelayMinMs, Clamp(predelay, 0.f, 1.f));
+}
+
 // --------------------------------------------------------------- Decay ----
 // Below the plateau Decay sets a decay rate r (dB/s) at the reference size:
 //   r(k) = kRateSlow * x^kRateSlowExp + kRateFast * x^kRateFastExp,

@@ -11,6 +11,7 @@
 #include "arena.h"
 #include "early.h"
 #include "fdn.h"
+#include "predelay.h"
 #include "loop_dynamics.h"
 #include "smoother.h"
 
@@ -22,7 +23,7 @@ struct Controls
     float mix      = 0.5f;
     float size     = 0.5f;
     float decay    = 0.5f;
-    float predelay = 0.f;  // step 4
+    float predelay = 0.f;  // 7..500 ms, exponential
     float absorb   = 0.f;  // 0..0.3 diffusion, 0.3..1 damping
     float tilt     = 0.5f; // step 5, 0.5 = flat
     float depth    = 0.5f; // step 6, 0.5 = no modulation
@@ -50,7 +51,7 @@ class Engine
     static constexpr size_t MemoryFloats()
     {
         return Fdn::MemoryFloats() + InputDiffuser::MemoryFloats()
-               + EarlyReflections::MemoryFloats() + 64;
+               + EarlyReflections::MemoryFloats() + PreDelay::MemoryFloats() + 64;
     }
 
     // `memory` must hold MemoryFloats() floats and be zeroed by the caller
@@ -83,10 +84,14 @@ class Engine
     float sr_ = 48000.f;
     Arena arena_;
     Fdn              fdn_;
+    PreDelay         predelay_;
     InputDiffuser    diffuser_;
     EarlyReflections er_;
 
     DynamicSmoother size_smooth_;
+    DynamicSmoother predelay_smooth_;
+    SlewGlide       size_glide_;
+    SlewGlide       predelay_glide_;
     OnePole         decay_smooth_;
     OnePole         mix_smooth_;
     OnePole         absorb_smooth_;
@@ -95,7 +100,6 @@ class Engine
     Ramp            er_ramp_;
     DcBlocker       in_dc_[2];
     float           mean_len_ = 0.f;
-    float           len_vel_  = 0.f; // samples per sample
     bool            first_    = true;
 
     // Fault recovery: clear the delay memory over several blocks, then fade in.

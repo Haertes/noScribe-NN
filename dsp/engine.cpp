@@ -30,10 +30,19 @@ bool Engine::Init(float sample_rate, float* memory, size_t memory_floats)
 {
     sr_ = sample_rate;
     arena_.Init(memory, memory_floats);
-    if(!fdn_.Init(arena_, sample_rate) || !diffuser_.Init(arena_)
+    if(!fdn_.Init(arena_, sample_rate) || !predelay_.Init(arena_) || !diffuser_.Init(arena_)
        || !er_.Init(arena_, sample_rate))
         return false;
     size_smooth_.Init(kSizeSmoothBaseHz, kSizeSmoothMaxHz, kSizeSmoothSens);
+    predelay_smooth_.Init(kSizeSmoothBaseHz, kSizeSmoothMaxHz, kSizeSmoothSens);
+    size_glide_.Init(params::kSizeMaxSlew, params::kSizeAccelTime * sample_rate,
+                     params::kSizeGlideTau * sample_rate,
+                     params::SizeToMeanLength(0.f, sample_rate),
+                     params::SizeToMeanLength(1.f, sample_rate));
+    predelay_glide_.Init(params::kPreDelayMaxSlew, params::kPreDelayAccelTime * sample_rate,
+                         params::kPreDelayGlideTau * sample_rate,
+                         params::PreDelaySamples(0.f, sample_rate),
+                         params::PreDelaySamples(1.f, sample_rate));
     for(auto& dc : in_dc_)
     {
         dc.Init(kInputDcHz, sample_rate);
@@ -75,11 +84,13 @@ void Engine::ProcessChunk(const float*    in_l,
     if(first_)
     {
         size_smooth_.Reset(c.size);
+        predelay_smooth_.Reset(c.predelay);
+        size_glide_.Reset(params::SizeToMeanLength(c.size, sr_));
+        predelay_glide_.Reset(params::PreDelaySamples(c.predelay, sr_));
         decay_smooth_.Reset(c.decay);
         mix_smooth_.Reset(c.mix);
         absorb_smooth_.Reset(c.absorb);
-        mean_len_ = params::SizeToMeanLength(c.size, sr_);
-        len_vel_  = 0.f;
+        mean_len_ = size_glide_.Value();
         float dg, wg;
         params::EqualPowerMix(c.mix, dg, wg);
         const auto rates = params::LoopDecayRates(c.decay, c.absorb, mean_len_, sr_);
@@ -90,29 +101,17 @@ void Engine::ProcessChunk(const float*    in_l,
     }
 
     // ---- control path (block rate) ----
-    const float size  = size_smooth_.Process(c.size, dt);
+    const float size     = size_smooth_.Process(c.size, dt);
+    const float predelay = predelay_smooth_.Process(c.predelay, dt);
     const float decay = decay_smooth_.Process(c.decay, OnePoleCoeff(kDecaySmoothHz, dt));
     const float mix   = mix_smooth_.Process(c.mix, OnePoleCoeff(kMixSmoothHz, dt));
     const float absorb
         = absorb_smooth_.Process(c.absorb, OnePoleCoeff(kAbsorbSmoothHz, dt));
 
-    // Size glide: velocity-limited and acceleration-limited (see param_map.h).
-    {
-        const float nf     = static_cast<float>(n);
-        const float target = params::SizeToMeanLength(size, sr_);
-        const float v_des  = Clamp((target - mean_len_) / (params::kSizeGlideTau * sr_),
-                                   -params::kSizeMaxSlew, params::kSizeMaxSlew);
-        const float dv_max = params::kSizeMaxSlew / (params::kSizeAccelTime * sr_) * nf;
-        len_vel_ += Clamp(v_des - len_vel_, -dv_max, dv_max);
-        mean_len_ += len_vel_ * nf;
-        const float lo = params::SizeToMeanLength(0.f, sr_);
-        const float hi = params::SizeToMeanLength(1.f, sr_);
-        if(mean_len_ < lo || mean_len_ > hi)
-        {
-            mean_len_ = Clamp(mean_len_, lo, hi);
-            len_vel_  = 0.f;
-        }
-    }
+    // Size and Pre-Delay glide: velocity- and acceleration-limited (see
+    // param_map.h), so the pitch bends smoothly instead of jumping.
+    mean_len_            = size_glide_.Process(params::SizeToMeanLength(size, sr_), n);
+    const float pre_len  = predelay_glide_.Process(params::PreDelaySamples(predelay, sr_), n);
 
     const auto  rates     = params::LoopDecayRates(decay, absorb, mean_len_, sr_);
     const float diffusion = params::Diffusion(absorb);
@@ -144,6 +143,7 @@ void Engine::ProcessChunk(const float*    in_l,
         if(cleared == 0)
         {
             fdn_.ResetState();
+            predelay_.Reset();
             diffuser_.Reset();
             er_.Reset();
             for(auto& dc : in_dc_)
@@ -187,6 +187,7 @@ void Engine::ProcessChunk(const float*    in_l,
         inject_fault_ = false;
     }
 
+    predelay_.Process(fdn_in_l_, fdn_in_r_, n, pre_len);
     diffuser_.Process(fdn_in_l_, fdn_in_r_, n, mean_len_,
                       params::kInputApGainMax * diffusion);
     er_.Process(fdn_in_l_, fdn_in_r_, er_l_, er_r_, n, mean_len_, ft.damp_hz,

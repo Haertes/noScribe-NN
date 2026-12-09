@@ -133,6 +133,19 @@ void RenderDemos(const std::string& dir)
         c.decay  = 0.91f;
         c.absorb = 0.75f;
     });
+    // Pre-Delay: steps through its range on claps, then a fast sweep on a held
+    // chord (tape-like pitch bend of what is in the buffer, no clicks).
+    Render(dir + "/predelay.wav", Repeat(clap, 1.0, 16.0), 19.0, [](double t, aether::Controls& c) {
+        c        = aether::Controls{};
+        c.mix    = 0.5f;
+        c.size   = 0.4f;
+        c.decay  = 0.45f;
+        c.absorb = 0.35f;
+        if(t < 10.0)
+            c.predelay = static_cast<float>(static_cast<int>(t / 2.0)) / 4.f;
+        else
+            c.predelay = static_cast<float>(0.5 + 0.45 * std::sin(2 * 3.14159265 * 0.7 * (t - 10.0)));
+    });
     // Infinite hold: play into it, then it sustains.
     Render(dir + "/hold.wav", Repeat(melody, 2.0, 4.0), 16.0, [](double, aether::Controls& c) {
         c       = aether::Controls{};

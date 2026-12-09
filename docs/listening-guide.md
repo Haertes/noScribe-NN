@@ -3,6 +3,20 @@
 Zu jedem Entwicklungsschritt: welche Dateien anhören und worauf achten.
 Die Dateien erzeugt `build/desktop/aether_render` in `renders/`.
 
+## Schritt 4: Pre-Delay
+
+Neu: Pre-Delay 7–500 ms (12 Uhr ≈ 60 ms) vor dem ganzen Hall; das trockene
+Signal bleibt unverzögert.
+
+| Datei | Worauf achten |
+|---|---|
+| `demos/predelay.wav` | Claps, Pre-Delay in fünf Stufen von 7 bis 500 ms: Der Hall setzt immer später ein und löst sich vom Schlag. Danach wird schnell hin- und hergedreht: Der Hall „jault“ wie ein Bandecho (gewollt), aber es knackt nie. |
+| `room/drums.wav`, `hall/melody.wav` | Room und Hall haben jetzt ihr Pre-Delay aus den Beispiel-Settings (60 bzw. 38 ms): Bleiben die Anschläge klarer als vorher? |
+| `heaven/*.wav` | 500 ms Pre-Delay vor dem endlosen Bloom. |
+
+Im Browser-Hörtest: Drums, Preset Room, dann Pre-Delay langsam hoch- und
+einmal schnell herunterdrehen.
+
 ## Schritt 3: Absorb
 
 Neu: Absorb. Bis 10 Uhr (0,3) steigt die Diffusion, danach die Dämpfung.

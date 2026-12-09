@@ -157,6 +157,7 @@ void TestCvJumps()
                                  cur.size   = u(rng);
                                  cur.decay  = u(rng) < 0.3f ? 1.f : u(rng);
                                  cur.absorb = u(rng);
+                                 cur.predelay = u(rng);
                                  cur.tilt   = u(rng);
                                  cur.depth  = u(rng);
                                  next += 0.05;
@@ -531,6 +532,62 @@ void TestRinging()
     Check(ok, "full diffusion: p99 < 1.45, at most +0.08 over the plain network, < 4 % of bins > 1.3x");
 }
 
+// Pre-Delay: the wet onset follows the curve, the dry path is never delayed,
+// and jumps/sweeps bend pitch instead of clicking.
+void TestPreDelay()
+{
+    std::printf("Pre-Delay: wet onset (size 0, full diffusion), dry path, jumps\n");
+    bool ok = true;
+    for(float p : {0.f, 0.25f, 0.5f, 0.75f, 1.f})
+    {
+        aether::Controls c = WetOnly(0.f, 0.5f, 0.3f);
+        c.predelay         = p;
+        auto         box   = MakeEngine(kSr);
+        const auto   out   = Run(*box.engine, MakeImpulse(kSr).audio, Frames(1.0), Static(c), kSr);
+        const double pk    = std::max(Peak(out.l), Peak(out.r));
+        size_t       onset = 0;
+        while(onset < out.l.size() && std::fabs(out.l[onset]) < 1e-3 * pk && std::fabs(out.r[onset]) < 1e-3 * pk)
+            onset++;
+        const double ms   = 1000.0 * static_cast<double>(onset) / kSr - 50.0; // impulse at 50 ms
+        const double want = aether::params::PreDelaySamples(p, kSr) * 1000.0 / kSr;
+        std::printf("  predelay %.2f: onset %6.1f ms (curve %6.1f ms)\n", p, ms, want);
+        ok = ok && std::fabs(ms - want) < 0.5;
+    }
+    Check(ok, "wet onset within 0.5 ms of 7 ms * (500/7)^knob");
+
+    {
+        aether::Controls c = WetOnly(0.5f, 0.6f, 0.3f);
+        c.mix              = 0.f;
+        c.predelay         = 1.f;
+        auto       box     = MakeEngine(kSr);
+        const auto in      = MakeWhiteNoise(kSr, 1.f, -20.f, 3);
+        const auto out     = Run(*box.engine, in.audio, Frames(1.0), Static(c), kSr);
+        double     err     = 0.0;
+        for(size_t i = 0; i < Frames(1.0); i++)
+            err = std::max(err, static_cast<double>(std::fabs(out.l[i] - in.audio.l[i])));
+        char msg[96];
+        std::snprintf(msg, sizeof msg, "Mix 0 with Pre-Delay 500 ms: output = input (max error %.1e)", err);
+        Check(err < 1e-6, msg);
+    }
+
+    const auto sine = MakeSine(kSr, 440.f, 12.f, -24.f);
+    auto       box  = MakeEngine(kSr);
+    const auto out  = Run(*box.engine, sine.audio, Frames(12),
+                          [](double t, aether::Controls& c) {
+                              c = WetOnly(0.5f, 0.6f, 0.3f);
+                              if(t < 6.0)
+                                  c.predelay = (static_cast<int>(t / 0.7) % 2) ? 1.f : 0.f;
+                              else
+                                  c.predelay = 0.5f + 0.5f * static_cast<float>(std::sin(2 * 3.14159 * 2.0 * t));
+                          },
+                          kSr);
+    const double click = std::max(MaxClickScore(out.l, kSr, Frames(0.5), Frames(12)),
+                                  MaxClickScore(out.r, kSr, Frames(0.5), Frames(12)));
+    char msg[128];
+    std::snprintf(msg, sizeof msg, "Pre-Delay jumps 7 <-> 500 ms and 2 Hz sweep: impulsiveness %.1f (< 6)", click);
+    Check(click < 6.0 && AllFinite(out), msg);
+}
+
 // The manual's example settings must land in their T60 ranges (500 Hz).
 void TestPresets()
 {
@@ -568,6 +625,7 @@ const Entry kTests[] = {{"t60", TestT60},           {"hold", TestHold},
                         {"levels", TestLevels},     {"interp", TestInterpolation},
                         {"absorb", TestAbsorbT60},  {"absorbhold", TestAbsorbHold},
                         {"diffusion", TestDiffusion}, {"ringing", TestRinging},
+                        {"predelay", TestPreDelay},
                         {"presets", TestPresets}};
 } // namespace
 
