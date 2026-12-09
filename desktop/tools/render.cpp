@@ -146,6 +146,18 @@ int main(int argc, char** argv)
             for(const auto& sig : AllSignals(kSr))
                 if(!WriteWav16Mono(dir + "/" + sig.name + ".wav", sig.audio.l, kSr))
                     return 1;
+            // Near-silent loop (±1 LSB, about -96 dBFS) for the page's media
+            // element: playing it puts iOS into the "playback" audio session,
+            // so the ring/silent switch no longer mutes Web Audio.
+            std::vector<float> quiet(static_cast<size_t>(kSr / 2));
+            uint32_t seed = 22222u;
+            for(auto& v : quiet)
+            {
+                seed = seed * 1664525u + 1013904223u;
+                v    = static_cast<float>(static_cast<int>((seed >> 16) % 3u) - 1) / 32767.f;
+            }
+            if(!WriteWav16Mono(dir + "/silence.wav", quiet, kSr))
+                return 1;
             return 0;
         }
         else if(a == "--list")

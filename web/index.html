@@ -142,6 +142,7 @@ footer{color:var(--muted);font-size:14px}
         <option value="8">alle 8 s</option>
       </select>
       <button id="clear" title="Hallspeicher leeren">Hall löschen</button>
+      <button id="beep" title="Kurzer Sinuston direkt zum Ausgang, ohne Hall">Testton</button>
       <label class="row" style="gap:6px;font-size:15px">Lautstärke <input type="range" id="vol" min="-36" max="0" step="1" value="-6"> <span id="volv" class="num" style="min-width:3.5em">−6 dB</span></label>
     </div>
     <div class="row" role="group" aria-label="Presets">
@@ -296,7 +297,32 @@ let timer = null, nextT = 0;
 function post(m) { if (node) node.port.postMessage(m); }
 function setStatus(t, err) { $('status').textContent = t; $('status').classList.toggle('err', !!err); }
 
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let quietEl = null;
+// iPhone/iPad play Web Audio in the "ambient" session, which the ring/silent
+// switch mutes while the page keeps computing (spectrum moves, no sound).
+// Asking for the "playback" session, and playing a near-silent media loop as
+// a fallback for older systems, routes it like music instead. Must run
+// inside the click itself, before the first await.
+function unlockOutput() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  if (!quietEl) {
+    quietEl = document.createElement('audio');
+    quietEl.src = 'signals/silence.wav';
+    quietEl.loop = true; quietEl.preload = 'auto';
+    quietEl.setAttribute('playsinline', ''); quietEl.setAttribute('x-webkit-airplay', 'deny');
+    quietEl.hidden = true;
+    document.body.appendChild(quietEl);
+  }
+  if (quietEl.paused) quietEl.play().catch(() => {});
+}
+function runningText() {
+  return 'Audio läuft mit ' + ctx.sampleRate + ' Hz. Signal wählen und abspielen.' +
+    (IOS ? ' Kein Ton? Stummschalter am iPhone aus und Lautstärke hoch, dann „Testton“.' : ' Kein Ton? „Testton“ prüft den Weg zum Lautsprecher.');
+}
+
 async function startAudio() {
+  unlockOutput();
   if (ctx) { if (ctx.state !== 'running') await ctx.resume(); return; }
   if (starting) return starting;
   starting = (async () => {
@@ -317,6 +343,11 @@ async function startAudio() {
       node = new AudioWorkletNode(ctx, 'aether', { ...opts, processorOptions: { wasm } });
     }
     node.port.onmessage = onMessage;
+    ctx.onstatechange = () => {
+      if (!$('start').disabled) return;
+      if (ctx.state === 'running') setStatus(runningText());
+      else setStatus('Audio angehalten (' + ctx.state + '). Auf „Abspielen“ tippen, dann geht es weiter.', true);
+    };
     node.onprocessorerror = () => setStatus('Der Hallkern ist im Audio-Thread abgestürzt. Seite neu laden.', true);
     master = ctx.createGain(); master.gain.value = dbToGain(+$('vol').value);
     analyser = ctx.createAnalyser(); analyser.fftSize = 4096; analyser.smoothingTimeConstant = 0;
@@ -330,7 +361,7 @@ async function startAudio() {
     $('idle').hidden = true;
     $('start').textContent = 'Audio läuft';
     $('start').disabled = true;
-    setStatus('Audio läuft mit ' + ctx.sampleRate + ' Hz. Signal wählen und abspielen.');
+    setStatus(runningText());
     requestAnimationFrame(drawSpec);
   })().catch((e) => { setStatus('Audio konnte nicht starten: ' + e.message, true); ctx = null; starting = null; throw e; });
   return starting;
@@ -354,6 +385,19 @@ async function play() {
     nextT = t0 + rep;
     timer = setInterval(() => { while (nextT < ctx.currentTime + 0.25) { trigger(nextT); nextT += rep; } }, 60);
   }
+}
+// 0.6 s sine at 440 Hz through the volume control, bypassing the reverb:
+// heard = the output path works; spectrum only = the device mutes it.
+async function beep() {
+  try { await startAudio(); } catch (e) { return; }
+  const t = ctx.currentTime + 0.03, o = ctx.createOscillator(), g = ctx.createGain();
+  o.frequency.value = 440;
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.25, t + 0.02);
+  g.gain.setValueAtTime(0.25, t + 0.55);
+  g.gain.linearRampToValueAtTime(0, t + 0.6);
+  o.connect(g); g.connect(master);
+  o.start(t); o.stop(t + 0.62);
 }
 function stopRepeat() { if (timer) clearInterval(timer); timer = null; }
 function stopAll() { stopRepeat(); live.forEach((s) => { try { s.stop(); } catch (e) {} }); live.clear(); }
@@ -437,6 +481,7 @@ $('presets').addEventListener('click', (e) => {
 $('start').addEventListener('click', () => startAudio().catch(() => {}));
 $('play').addEventListener('click', play);
 $('stop').addEventListener('click', stopAll);
+$('beep').addEventListener('click', beep);
 $('clear').addEventListener('click', () => { stopAll(); post({ type: 'reset' }); KNOBS.forEach((k) => post({ type: 'set', id: k.p, v: k.v })); });
 $('vol').addEventListener('input', (e) => {
   const db = +e.target.value;
