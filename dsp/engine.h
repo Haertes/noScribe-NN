@@ -1,0 +1,104 @@
+// Aether Versio – the complete reverb, hardware independent.
+//
+// The firmware and the desktop tools both drive exactly this class. Call
+// Process() once per audio block with the current control values; controls
+// are smoothed and ramped internally, so they may jump arbitrarily.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+#include "arena.h"
+#include "fdn.h"
+#include "loop_dynamics.h"
+#include "smoother.h"
+
+namespace aether
+{
+// Normalised control values 0..1 (after pot + CV summing on the hardware).
+struct Controls
+{
+    float mix      = 0.5f;
+    float size     = 0.5f;
+    float decay    = 0.5f;
+    float predelay = 0.f;  // step 4
+    float absorb   = 0.f;  // step 3
+    float tilt     = 0.5f; // step 5, 0.5 = flat
+    float depth    = 0.5f; // step 6, 0.5 = no modulation
+    int   speed     = 0;   // step 6: 0 slow, 1 medium, 2 fast
+    int   character = 0;   // step 8: 0 clean, 1 warm, 2 drive
+    bool  reverse   = false; // step 7
+};
+
+struct Telemetry
+{
+    float    out_peak[2]  = {0.f, 0.f}; // peak of the last block
+    float    loop_rms     = 0.f;        // per-line RMS inside the loop
+    float    agc_gain     = 1.f;        // < 1 when the loop AGC is working
+    float    t60          = 0.f;        // nominal T60 (s), INFINITY on hold
+    uint32_t faults       = 0;          // number of NaN/Inf recoveries
+    bool     recovering   = false;
+};
+
+class Engine
+{
+  public:
+    static constexpr size_t kMaxBlock = 128;
+
+    static constexpr size_t MemoryFloats() { return Fdn::MemoryFloats() + 64; }
+
+    // `memory` must hold MemoryFloats() floats and be zeroed by the caller
+    // (SDRAM is not cleared by the startup code). Returns false if too small.
+    bool Init(float sample_rate, float* memory, size_t memory_floats);
+
+    void Process(const float*    in_l,
+                 const float*    in_r,
+                 float*          out_l,
+                 float*          out_r,
+                 size_t          n,
+                 const Controls& controls);
+
+    const Telemetry& GetTelemetry() const { return tele_; }
+
+    // Test hook: choose the delay-line interpolation (see Fdn::Interp).
+    void SetInterpolation(Fdn::Interp mode) { fdn_.SetInterpolation(mode); }
+
+    // Test hook: poison the loop to exercise the NaN recovery path.
+    void InjectFaultForTest() { inject_fault_ = true; }
+
+  private:
+    void ProcessChunk(const float*    in_l,
+                      const float*    in_r,
+                      float*          out_l,
+                      float*          out_r,
+                      size_t          n,
+                      const Controls& c);
+
+    float sr_ = 48000.f;
+    Arena arena_;
+    Fdn   fdn_;
+
+    DynamicSmoother size_smooth_;
+    OnePole         decay_smooth_;
+    OnePole         mix_smooth_;
+    Ramp            dry_ramp_;
+    Ramp            wet_ramp_;
+    DcBlocker       in_dc_[2];
+    float           mean_len_ = 0.f;
+    float           len_vel_  = 0.f; // samples per sample
+    bool            first_    = true;
+
+    // Fault recovery: clear the delay memory over several blocks, then fade in.
+    bool   clearing_     = false;
+    size_t clear_pos_    = 0;
+    float  fade_         = 1.f;
+    bool   inject_fault_ = false;
+
+    float wet_l_[kMaxBlock];
+    float wet_r_[kMaxBlock];
+    float fdn_in_l_[kMaxBlock];
+    float fdn_in_r_[kMaxBlock];
+
+    Telemetry tele_;
+};
+} // namespace aether

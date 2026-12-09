@@ -8,8 +8,10 @@ zu riesigen Hallen, von Room über Hall und Plate bis zu schwebenden,
 shimmerartigen Flächen. Bei maximalem Decay kippt er kontrolliert in
 Selbstoszillation und Drones. Bedient wird alles über Regler.
 
-> **Status:** in Entwicklung. Schritt 1 (Hardware-Test) ist fertig; der Reverb
-> folgt schrittweise. Das vollständige Handbuch entsteht in Schritt 9.
+> **Status:** in Entwicklung. Fertig: Schritt 1 (Hardware-Test) und Schritt 2
+> (FDN-Kern mit Size und Decay inkl. Hold und Bloom, Mix). Absorb, Pre-Delay,
+> Tilt, Modulation, Reverse und die Charaktermodi folgen. Das vollständige
+> Handbuch entsteht in Schritt 9.
 
 ## Inspiration
 
@@ -49,12 +51,28 @@ lib/        libDaisy, DaisySP (Git-Submodule)
 - Flashen und Rückkehr zu Desmodus: [docs/flashing.md](docs/flashing.md)
 - Hardware-Test: [docs/hwtest.md](docs/hwtest.md)
 - Recherche: [docs/research.md](docs/research.md)
+- Hörleitfaden zu den einzelnen Schritten: [docs/listening-guide.md](docs/listening-guide.md)
 
 ```sh
 git clone --recurse-submodules <URL> aether-versio && cd aether-versio
 make          # Bibliotheken, Firmwares, Desktop-Tools
 make test     # automatische Tests
 ```
+
+### Desktop-Renderer
+
+`build/desktop/aether_render` schickt Testsignale (Impuls, Clap, Akkord,
+Rauschen, Melodie, Drums) durch dieselbe DSP-Engine wie die Firmware, mit den
+Beispiel-Settings als Presets (`--list` zeigt alle):
+
+```sh
+build/desktop/aether_render                    # alles nach renders/
+build/desktop/aether_render --preset hall      # nur ein Preset
+build/desktop/aether_render --input mein.wav   # eigene Datei (48 kHz)
+```
+
+`renders/dry/` enthält die trockenen Testsignale für A/B-Aufnahmen durch
+andere Hallgeräte.
 
 ## Lizenz
 

@@ -1,0 +1,98 @@
+// Aether Versio – building blocks that keep the feedback loop safe:
+// DC blocker, bounded soft saturator and the loop-energy AGC.
+#pragma once
+
+#include <cmath>
+
+#include "dsp_common.h"
+
+namespace aether
+{
+// First-order DC blocker (highpass). A very low corner keeps the bass of long
+// tails: at 4 Hz the extra loss at 40 Hz is ~0.004 dB per pass.
+// The (1 + r) / 2 factor normalises the gain to exactly 1 at Nyquist; the
+// textbook form peaks slightly above 1 at high frequencies, which inside a
+// loop with gain 1 (hold) makes the top end grow without bound.
+class DcBlocker
+{
+  public:
+    void Init(float corner_hz, float sample_rate)
+    {
+        r_ = 1.f - kTwoPi * corner_hz / sample_rate;
+        g_ = 0.5f * (1.f + r_);
+    }
+    void  Reset() { x1_ = y1_ = 0.f; }
+    float Process(float x)
+    {
+        const float y = g_ * (x - x1_) + r_ * y1_;
+        x1_           = x;
+        y1_           = y;
+        return y;
+    }
+
+  private:
+    float r_  = 0.9995f;
+    float g_  = 0.99975f;
+    float x1_ = 0.f;
+    float y1_ = 0.f;
+};
+
+// Identity below `knee`, then a quadratic knee that meets the ceiling 1.0 with
+// zero slope at |x| = 2 - knee (C1-continuous). |output| <= 1 for every input,
+// which bounds the energy of the feedback loop whatever the loop gain is.
+inline float SoftKnee(float x, float knee)
+{
+    const float a = std::fabs(x);
+    if(a <= knee)
+        return x;
+    float y = 1.f;
+    if(a < 2.f - knee)
+    {
+        const float u = a - knee;
+        y             = a - u * u / (4.f * (1.f - knee));
+    }
+    return x < 0.f ? -y : y;
+}
+
+// Same curve with an arbitrary ceiling.
+inline float SoftKneeCeiling(float x, float knee, float ceiling)
+{
+    return ceiling * SoftKnee(x / ceiling, knee / ceiling);
+}
+
+// Automatic gain control on the loop energy (mean power per line). It acts
+// like a feedback compressor inside the loop: when infinite decay or bloom
+// (loop gain > 1) drives the energy above the threshold the gain is pulled
+// back smoothly, without adding harmonics. The saturator behind it is only a
+// backstop for fast transients.
+class LoopAgc
+{
+  public:
+    void Init(float sample_rate, float attack_ms, float release_ms, float thr_rms)
+    {
+        att_  = 1.f - std::exp(-1.f / (0.001f * attack_ms * sample_rate));
+        rel_  = 1.f - std::exp(-1.f / (0.001f * release_ms * sample_rate));
+        thr2_ = thr_rms * thr_rms;
+    }
+
+    void Reset() { env_ = 0.f; }
+
+    void SetThreshold(float thr_rms) { thr2_ = thr_rms * thr_rms; }
+
+    // `power`: mean squared line output of this sample. Returns the gain.
+    float Process(float power)
+    {
+        const float c = power > env_ ? att_ : rel_;
+        env_ += c * (power - env_);
+        return env_ > thr2_ ? std::sqrt(thr2_ / env_) : 1.f;
+    }
+
+    float Envelope() const { return env_; }
+
+  private:
+    float att_  = 0.002f;
+    float rel_  = 0.0001f;
+    float thr2_ = 0.09f;
+    float env_  = 0.f;
+};
+} // namespace aether
