@@ -1,0 +1,15 @@
+# build output
+build/
+**/build/
+renders/
+*.o
+*.d
+*.lst
+*.map
+*.elf
+*.hex
+*.bin
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
