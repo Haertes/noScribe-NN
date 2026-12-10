@@ -1,19 +1,30 @@
-// Aether Versio – delay-time modulation of the 8 loops (Depth / Speed) and
+// Aether Versio – delay-time modulation of the FDN lines (Depth / Speed) and
 // the octave-up shimmer voice.
 //
-// Depth is bipolar: left of centre every loop gets its own sine LFO (phases
-// spread evenly, rates detuned: a multiphase chorus that never beats in
-// sync), right of centre every loop wanders randomly (smooth random targets,
-// ergodic), and the last part of the right travel fades in the shimmer.
-// The excursion is set from a pitch deviation, not a time: A = PD / (2 pi f)
-// per sample, so slow and fast speeds bend pitch comparably. A is capped to a
-// share of each loop's delay so tiny rooms stay intact.
-//
-// Speed (0.5 .. 256 Hz, from the knob) glides the LFO period at a limited
-// rate (the excursion is proportional to the period, so it then changes at a
-// constant, small rate), and depth changes are slew limited in excursion per
-// sample: neither ever produces a pitch swoop larger than the modulation
-// itself.
+// Depth is bipolar, and like in the inspiration the depth is a share of each
+// line's delay time, up to 100 % (the line is read between 0.5 and 1.5 times
+// its delay):
+//  - left of centre (cyclic): every line gets its own sine (phases spread
+//    evenly, rates detuned: a multiphase chorus that never beats in sync).
+//    Subtle at first, extreme Doppler swirls at the end of the travel.
+//  - right of centre (grains): every line is read through a chain of
+//    grains on four layers. Each grain picks a random delay within the
+//    depth when it starts and keeps it, so there is no chorus and no
+//    Doppler: the room changes size and shape from grain to grain (slow
+//    Speed), or the harmonics get noise sidebands (fast Speed). Speed is the
+//    grain rate (new grains per second and line).
+//    Unlike the inspiration's four fully overlapping raised-cosine layers, a
+//    grain plays alone and only fades into the next one over 4 ms (raised
+//    cosine; at fast rates the fades fill the grain). The weights always sum
+//    to 1 (passive). Where grains read unrelated audio (deep settings, high
+//    frequencies) their sum is weaker than each of them: four overlapping
+//    grains lose ~4 dB per pass there, which kills a held tail within
+//    seconds; short fades lose only a fraction of a dB per pass at medium
+//    Speed, so deep grains darken long tails gently instead.
+//  - the last part of the right travel fades in the shimmer.
+// Speed (0.5 .. 256 Hz) glides the period at a limited rate, and depth
+// changes are slew limited in samples of excursion per sample, so a Depth
+// jump never jerks the read heads.
 #pragma once
 
 #include <cstddef>
@@ -21,35 +32,58 @@
 
 #include "arena.h"
 #include "delay_line.h"
+#include "dsp_common.h"
 #include "filters.h"
 
 namespace aether
 {
+constexpr int kGrainLayers = 4;
+
+// Sine: largest read-head speed of the base rate (pitch deviation, 0.15 =
+// +-15 %; the detuned lines up to 5 % more). Deep sines at fast rates are
+// scaled down to it: beyond that the loop turns into audio-rate FM that
+// throws the tail above Nyquist within a second.
+constexpr float kModMaxPitch = 0.15f;
+
+// Per-sample modulation of every line: read at D_i (1 + off) with weight w.
+// In ModMode::kSingle only off[i][0] is used (weight 1).
+struct ModFrame
+{
+    float off[kFdnLines][kGrainLayers];
+    float w[kFdnLines][kGrainLayers];
+};
+
+enum class ModMode
+{
+    kOff,    // no modulation at all
+    kSingle, // one read per line (sine)
+    kGrains, // grains: up to two weighted reads per line (w == 0: skip)
+};
+
 struct ModTargets
 {
-    float cyclic_pd   = 0.f; // peak pitch deviation of the sine LFOs (ratio)
-    float random_pd   = 0.f; // peak pitch deviation of the random motion
-    float rate_hz     = 7.f;
-    float cap[8]      = {};  // largest excursion per loop (samples)
+    float cyclic    = 0.f;    // sine depth, share of the line delay (peak to peak), 0..1
+    float grain     = 0.f;    // grain spread, share of the line delay, 0..1
+    float rate_hz   = 7.f;    // sine rate, resp. grain rate
+    float max_delay = 1000.f; // longest line delay in samples (for the depth slew)
 };
 
 class Modulator
 {
   public:
-    static constexpr int kLines = 8;
+    static constexpr int kLines = kFdnLines;
 
     void Init(float sample_rate, uint32_t seed = 0x2545F491u);
     void Reset();
 
-    // Writes `n` per-sample delay offsets (samples) for every loop.
-    // Returns false (and leaves `out` untouched) while there is no modulation
-    // at all (Depth in the centre dead zone and every excursion back at 0):
-    // the caller then reads the lines unmodulated and saves the work.
-    bool Process(size_t n, const ModTargets& t, float (*out)[kLines]);
+    // Writes `n` frames. Returns kOff (and leaves `out` untouched) while there
+    // is no modulation at all (Depth in the centre dead zone and every depth
+    // back at 0): the caller then reads the lines unmodulated.
+    ModMode Process(size_t n, const ModTargets& t, ModFrame* out);
 
-    // Telemetry: modulation signal of loop 0 (-1..1) and an LED phase that
-    // runs at the LFO rate, slowed down smoothly at fast rates (at most
-    // ~6 Hz) so it stays visible.
+    // Telemetry: modulation signal of line 0 (-1..1: sine, resp. the delay of
+    // the current grains) and an LED phase that runs at the rate, slowed
+    // down smoothly at fast rates (at most ~6 Hz) so it stays visible.
     float Signal0() const { return sig0_; }
     float LedPhase() const { return led_phase_; }
 
@@ -59,15 +93,16 @@ class Modulator
     float    sr_ = 48000.f;
     // Sine LFOs as rotating phasors (cheap, drift corrected per block).
     float    c_[kLines] = {}, s_[kLines] = {};
-    // Smooth random: segment from prev to next, smoothstep shaped.
-    float    prev_[kLines] = {}, next_[kLines] = {}, ph_[kLines] = {};
-    // Base LFO period (samples) and pitch deviations, all gliding.
+    // Grains: one phase per line, four layers in turn, each with its own
+    // random delay.
+    float    gph_[kLines] = {};
+    float    grand_[kLines][kGrainLayers] = {};
+    // Base period (samples) and the two depths, all gliding.
     float    period_ = 6857.f;
-    float    pd_cyc_ = 0.f, pd_rnd_ = 0.f;
+    float    cyc_ = 0.f, grain_ = 0.f;
+    float    cyc_eff_ = 0.f; // sine depth after the pitch cap (see kMaxPitch)
     // Phasor rotations for the current period (recomputed only when it moves).
     float    rot_c_[kLines] = {}, rot_s_[kLines] = {}, rot_period_ = -1.f;
-    // Excursions (samples) at the end of the last block.
-    float    amp_cyc_[kLines] = {}, amp_rnd_[kLines] = {};
     uint32_t rng_       = 1u;
     float    sig0_      = 0.f;
     float    led_phase_ = 0.f;

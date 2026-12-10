@@ -8,22 +8,25 @@
 // curve creates above 24 kHz are removed instead of folding back into the
 // audio band, where inside a feedback loop they would recirculate.
 //
-// Two stages per (oversampled) sample:
-//  1. Warmth: f(x) = a1 x + c2 x^2 - c3 x^3 - off, always on. a1 = 1 + c3 k
-//     with k = E[x^4] / E[x^2] of this loop's signal, off = c2 E[x^2]: the
-//     part of the polynomial that correlates with x is cancelled, so the loop
-//     gain (decay, held level) stays exactly as set; what remains are
-//     harmonics and intermodulation, rising with the square of the level.
-//     Outside the two turning points the curve stays flat (monotone, C1).
-//  2. A bounded curve, exactly linear below a knee, approaching a ceiling
-//     <= 1 with zero slope (C1).
+// Two stages per (oversampled) sample, both odd-symmetric, so the loop gains
+// odd harmonics, mainly the 3rd (the inspiration saturates with a polynomial
+// based on the 3rd-degree Chebyshev polynomial, before the feedback matrix):
+//  1. Warmth: f(x) = a1 x - c3 x^3, always on. a1 = 1 + c3 k with
+//     k = E[x^4] / E[x^2] of this loop's signal: the part of the cubic that
+//     correlates with x is cancelled, so the loop gain (decay, held level)
+//     stays exactly as set; what remains is the 3rd harmonic and
+//     intermodulation, rising with the square of the level. Outside the two
+//     turning points the curve stays flat (monotone, C1).
+//  2. A bounded curve: exactly linear below a knee, then the cubic soft clip
+//     up to a ceiling <= 1 with zero slope (C2 at the knee, see CubicKnee).
 // The decimating halfband can ring past the ceiling on hard-clipped, very
 // bright input, but never beyond the sum of its impulse responses
-// (kOversampledPeakBound): the loop stays bounded.
+// (kOversampledPeakBound): the loop stays bounded for every loop gain
+// (Decay goes up to 1.25 per pass).
 //   Soft : knee 0.6, ceiling 1 – a backstop; the loop AGC does the work.
-//   Warm : earlier, asymmetric knees – even harmonics, rounder peaks.
-//   Drive: low knees and a low ceiling – the saturator, not the AGC, sets
-//          the level of loud tails and drones: dense harmonics, growl.
+//   Warm : lower knee and ceiling – rounder, denser drones.
+//   Drive: the whole curve is the cubic soft clip with a low ceiling – the
+//          saturator, not the AGC, sets the level of loud tails and drones.
 #pragma once
 
 #include <cmath>
@@ -75,14 +78,13 @@ constexpr float kOversampledPeakBound = 5.93f;
 
 struct SatCurve
 {
-    float knee_pos, ceil_pos, knee_neg, ceil_neg;
-    float c3 = 0.f; // warmth: cubic (> 0 rounds peaks) ...
-    float c2 = 0.f; // ... and quadratic (even harmonics) coefficient
+    float knee = 0.6f; // linear up to here ...
+    float ceil = 1.f;  // ... then the cubic soft clip up to this ceiling
+    float c3   = 0.f;  // warmth (level-neutral cubic)
 
     bool operator!=(const SatCurve& o) const
     {
-        return knee_pos != o.knee_pos || ceil_pos != o.ceil_pos || knee_neg != o.knee_neg
-               || ceil_neg != o.ceil_neg || c3 != o.c3 || c2 != o.c2;
+        return knee != o.knee || ceil != o.ceil || c3 != o.c3;
     }
 };
 
@@ -91,46 +93,47 @@ struct SatCurve
 // mode switch glides the curve instead of mixing two outputs.
 inline SatCurve LerpCurve(const SatCurve& a, const SatCurve& b, float t)
 {
-    return {a.knee_pos + t * (b.knee_pos - a.knee_pos), a.ceil_pos + t * (b.ceil_pos - a.ceil_pos),
-            a.knee_neg + t * (b.knee_neg - a.knee_neg), a.ceil_neg + t * (b.ceil_neg - a.ceil_neg),
-            a.c3 + t * (b.c3 - a.c3),                   a.c2 + t * (b.c2 - a.c2)};
+    return {a.knee + t * (b.knee - a.knee), a.ceil + t * (b.ceil - a.ceil), a.c3 + t * (b.c3 - a.c3)};
 }
+
+// Largest c3 * E[x^2] of the warmth polynomial (see MakeWarmth).
+constexpr float kWarmMaxC3M2 = 1.f / 16.f;
 
 // Warmth polynomial of one loop for one block (see above).
 struct Warmth
 {
-    float a1 = 1.f, c2 = 0.f, c3 = 0.f, off = 0.f;
-    float lo = -1e30f, hi = 1e30f; // turning points (the curve is flat outside)
+    float a1 = 1.f, c3 = 0.f;
+    float lim = 1e30f; // turning point (the curve is flat beyond +-lim)
 };
 
-// Builds the polynomial from the curve's coefficients and the loop's signal
+// Builds the polynomial from the curve's coefficient and the loop's signal
 // moments m2 = E[x^2], m4 = E[x^4].
 inline Warmth MakeWarmth(const SatCurve& c, float m2, float m4)
 {
     Warmth w;
     const float k = m2 > 1e-12f ? m4 / m2 : 0.f;
     w.c3          = c.c3 > 1e-6f ? c.c3 : 1e-6f;
-    w.c2          = c.c2;
+    // Loud loops: the coefficient shrinks so the turning point stays beyond
+    // ~2.5 sigma (Gaussian, a sine is never clipped); flat-topped samples
+    // would cost loop gain.
+    if(w.c3 * m2 > kWarmMaxC3M2)
+        w.c3 = kWarmMaxC3M2 / m2;
     w.a1          = 1.f + w.c3 * k;
-    w.off         = c.c2 * m2;
-    // f'(x) = a1 + 2 c2 x - 3 c3 x^2 = 0
-    const float d = std::sqrt(w.c2 * w.c2 + 3.f * w.c3 * w.a1);
-    w.lo          = (w.c2 - d) / (3.f * w.c3);
-    w.hi          = (w.c2 + d) / (3.f * w.c3);
+    // f'(x) = a1 - 3 c3 x^2 = 0
+    w.lim = std::sqrt(w.a1 / (3.f * w.c3));
     return w;
 }
 
 inline float Warm(float x, const Warmth& w)
 {
-    x = x < w.lo ? w.lo : (x > w.hi ? w.hi : x);
-    return x * (w.a1 + x * (w.c2 - w.c3 * x)) - w.off;
+    x = x < -w.lim ? -w.lim : (x > w.lim ? w.lim : x);
+    return x * (w.a1 - w.c3 * x * x);
 }
 
 inline float Saturate(float x, const SatCurve& c)
 {
-    if(x >= 0.f)
-        return x <= c.knee_pos ? x : c.ceil_pos * SoftKnee(x / c.ceil_pos, c.knee_pos / c.ceil_pos);
-    return x >= -c.knee_neg ? x : c.ceil_neg * SoftKnee(x / c.ceil_neg, c.knee_neg / c.ceil_neg);
+    const float a = std::fabs(x);
+    return a <= c.knee ? x : c.ceil * CubicKnee(x / c.ceil, c.knee / c.ceil);
 }
 
 // Per-loop oversampled saturator.

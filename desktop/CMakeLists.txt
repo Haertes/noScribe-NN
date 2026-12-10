@@ -42,6 +42,7 @@ add_test(NAME common COMMAND test_common)
 add_executable(test_engine tests/test_engine.cpp)
 target_link_libraries(test_engine PRIVATE aether_harness)
 target_compile_options(test_engine PRIVATE ${HOST_WARNINGS})
-foreach(group t60 hold bloom cvjumps extremes fault dc stereo clicks denormals levels interp presets)
+foreach(group t60 hold bloom cvjumps extremes fault dc stereo clicks denormals levels interp absorb absorbhold
+              diffusion ringing predelay tilt limiter modulation shimmer reverse character presets)
   add_test(NAME engine_${group} COMMAND test_engine ${group})
 endforeach()

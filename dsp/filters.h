@@ -66,32 +66,27 @@ class DampingShelf
 
 // Tilt EQ: first-order low shelf (gain at DC) and high shelf (gain at
 // Nyquist), each a bilinear one-pole split, in series. Gains are passed as
-// (gain - 1) so that 0 is an exact bypass.
+// (gain - 1) so that 0 is an exact bypass. The split coefficients
+// (OnePoleTptCoeff) are passed per sample too: they move with the gains.
 class TiltEq
 {
   public:
-    void Init(float low_hz, float high_hz, float sample_rate)
-    {
-        c_lo_ = OnePoleTptCoeff(low_hz, sample_rate);
-        c_hi_ = OnePoleTptCoeff(high_hz, sample_rate);
-    }
 
     void Reset() { s_lo_ = s_hi_ = 0.f; }
 
-    float Process(float x, float low_minus1, float high_minus1)
+    float Process(float x, float c_lo, float c_hi, float low_minus1, float high_minus1)
     {
-        float       v  = (x - s_lo_) * c_lo_;
+        float       v  = (x - s_lo_) * c_lo;
         const float lp = v + s_lo_;
         s_lo_          = lp + v;
         const float y  = x + low_minus1 * lp;
-        v              = (y - s_hi_) * c_hi_;
+        v              = (y - s_hi_) * c_hi;
         const float l2 = v + s_hi_;
         s_hi_          = l2 + v;
         return y + high_minus1 * (y - l2);
     }
 
   private:
-    float c_lo_ = 0.f, c_hi_ = 0.f;
     float s_lo_ = 0.f, s_hi_ = 0.f;
 };
 } // namespace aether

@@ -129,7 +129,14 @@ class SlewGlide
         const float v_des = Clamp((target - x_) * inv_tau_, -max_slew_, max_slew_);
         const float dv    = accel_ * nf;
         v_ += Clamp(v_des - v_, -dv, dv);
+        const float before = target - x_;
         x_ += v_ * nf;
+        if(before * (target - x_) < 0.f)
+        {
+            // A block longer than the time constant would overshoot: land.
+            x_ = target;
+            v_ = 0.f;
+        }
         if(x_ < lo_ || x_ > hi_)
         {
             x_ = Clamp(x_, lo_, hi_);
@@ -149,6 +156,26 @@ class SlewGlide
     float hi_       = 1.f;
     float x_        = 0.f;
     float v_        = 0.f;
+};
+
+// Median of the last three values: a single outlier (ADC spike) is dropped,
+// a real step passes one reading later.
+class Median3
+{
+  public:
+    void Reset(float v) { a_ = b_ = v; }
+
+    float Process(float x)
+    {
+        const float lo = a_ < b_ ? a_ : b_;
+        const float hi = a_ < b_ ? b_ : a_;
+        a_             = b_;
+        b_             = x;
+        return x < lo ? lo : (x > hi ? hi : x);
+    }
+
+  private:
+    float a_ = 0.f, b_ = 0.f;
 };
 
 // Maps a pot/CV value so the outer `margin` of travel lands exactly on 0 / 1.

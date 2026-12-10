@@ -11,8 +11,17 @@
 #include <xmmintrin.h>
 #endif
 
+// Number of feedback delay lines. 4 like the inspiration (default); 8 can be
+// built for comparison (-DAETHER_FDN_LINES=8, desktop renders only).
+#ifndef AETHER_FDN_LINES
+#define AETHER_FDN_LINES 4
+#endif
+
 namespace aether
 {
+constexpr int kFdnLines = AETHER_FDN_LINES;
+static_assert(kFdnLines == 4 || kFdnLines == 8, "AETHER_FDN_LINES must be 4 or 8");
+
 constexpr float kPi    = 3.14159265358979f;
 constexpr float kTwoPi = 6.28318530717959f;
 

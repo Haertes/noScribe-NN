@@ -24,7 +24,9 @@ using namespace aether;
 
 namespace
 {
-constexpr size_t kBlockSize = 48; // 1 ms control rate at 48 kHz
+// 0.5 ms control rate at 48 kHz: Size, Pre-Delay, Decay and Absorb follow
+// CV up to a few hundred Hz (like the inspiration, up to ~500 Hz on Size).
+constexpr size_t kBlockSize = 24;
 
 DaisyVersio  hw;
 CpuLoadMeter cpu_meter;
@@ -111,6 +113,12 @@ int main()
     hw.Init(true); // 480 MHz
     EnableFlushToZero();
     hw.SetAudioBlockSize(kBlockSize);
+    // libDaisy smooths every knob with a 2 ms one-pole at the control rate
+    // (a ~200 Hz lowpass at 2 kHz): off, the engine rejects ADC outliers
+    // and smooths each control itself (median of 3, then a dynamic
+    // smoother that opens up while the control moves).
+    for(auto& k : hw.knobs)
+        k.SetCoeff(1.f);
 
     std::memset(g_arena, 0, sizeof(g_arena));
     const bool engine_ok = engine.Init(hw.AudioSampleRate(), g_arena, Engine::MemoryFloats());

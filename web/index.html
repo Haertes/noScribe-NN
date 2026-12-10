@@ -178,46 +178,66 @@ footer{color:var(--muted);font-size:14px}
 <section class="band" style="padding-top:0"><div class="wrap notes">
   <div>
     <h2>Neu in dieser Version</h2>
-    <p>Nach deinem ersten Hörtest:</p>
+    <p>Abgleich mit dem Paper zum Vorbild (ICMC 2015). Alle Abweichungen sind zurückgebaut:</p>
     <ul>
-      <li><b>Speed ist ein Drehregler</b> (Panel „Speed“): 0,5 bis 256 Hz stufenlos, 12 Uhr ≈ 11 Hz. Pre-Delay liegt jetzt auf „Blend“.</li>
-      <li><b>Mix ist ein Schalter</b> (BND / LRP / JMP): 35 %, 65 %, 100 % nass.</li>
-      <li><b>Mehr Korn</b>: Die 8 Leitungen bilden zwei Netze zu je 4, die nur einen Teil ihrer Energie austauschen, wie beim Vorbild mit 4 Leitungen. Die Leitungen werden einfacher interpoliert, das ist etwas weniger Hi-Fi.</li>
-      <li><b>Wärmer</b>: In jedem Durchlauf sättigt ein Polynom leicht, ohne die Abklingzeit zu ändern. Laute Fahnen bekommen Obertöne. Der Modus „Clean“ heißt jetzt „Sanft“. Warm und Drive sind deutlich kräftiger.</li>
-      <li><b>Größer, länger, dunkler</b>:
-        <ul>
-          <li>Size reicht bis 230 statt 150 ms.</li>
-          <li>Die Nachhallzeiten sind bei gleicher Stellung etwa 1,3- bis 1,7-mal so lang.</li>
-          <li>Höhen klingen auch bei Absorb links schneller ab, und der Halleingang ist auf ~10 kHz begrenzt.</li>
-        </ul>
-      </li>
+      <li><b>4 statt 8 Leitungen</b>, eine gemeinsame Verstärkung und ein einfacher Tiefpass pro Leitung (Absorb).</li>
+      <li><b>Diffusion</b>: Allpässe bis 0,8 (vorher 0,7), alle kürzer als 15 ms.</li>
+      <li><b>Sättigung</b>: symmetrisch auf Basis eines Chebyshev-Polynoms 3. Grades, vor allem ungerade Obertöne (Warm war vorher unsymmetrisch).</li>
+      <li><b>Decay</b>: ganz rechts bis 1,25 pro Durchlauf (vorher 1,2).</li>
+      <li><b>Depth rechts: Körner</b>. Jedes Korn liest seine Leitung mit einer eigenen, festen Zufallsverzögerung, ohne Chorus und ohne Doppler. Speed ist die Kornrate. Die Streuung reicht bis 100 % der Laufzeit.</li>
+      <li><b>Depth links: Sinus</b> bis 100 % der Laufzeit. Der erste Teil des Wegs bleibt dezent.</li>
+      <li><b>Schnelle CV</b> auf Size, Pre-Delay, Decay und Absorb (bis einige hundert Hz, mit Ausreißerfilter). Schnelle Size-Sprünge klingen jetzt perkussiv, wie im Paper beschrieben („cymbal-like“).</li>
+      <li><b>Reverse</b>: Die Stücke überlappen nur kurz (4–12 ms), statt in langen Fenstern zu atmen.</li>
+      <li><b>Tilt</b>: Höhen ±24 dB, Tiefen ±12 dB, ohne Lautheitsausgleich.</li>
+    </ul>
+    <p><b>Eigene Lösungen</b>, wo das Paper nichts sagt oder es in der Schleife nicht trägt:</p>
+    <ul>
+      <li>Ein Korn spielt allein und blendet nur in 4 ms ins nächste über. Vier voll überlappende Körner löschen in der Schleife pro Durchlauf etwa 60 % der Energie oberhalb einiger hundert Hz, Hold wäre dann kein Hold mehr.</li>
+      <li>In den Blenden wird der Verlust der Höhen ausgeglichen.</li>
+      <li>Die Sinus-Modulation verbiegt die Tonhöhe höchstens um ±15 %. Bei schneller Speed wird die Tiefe deshalb automatisch kleiner, sonst würde der Hall in Audio-FM zerfallen.</li>
     </ul>
     <h2>Regler und Schalter</h2>
-    <p><b>Size</b>: mittlere Leitungslänge 1,5 bis 230 ms. Beim Drehen gleiten alle Tonhöhen gemeinsam (Doppler), auch bei schnellen Sprüngen ohne Knacken.</p>
-    <p><b>Decay</b>: bis knapp 4 Uhr endlicher Nachhall, von knapp 4 bis gut 4 Uhr Hold (steht, neues Material schichtet sich darüber), darüber Bloom: der Hall schwillt zum Drone an und bleibt begrenzt.</p>
-    <p><b>Absorb</b>: bis 10 Uhr steigt die Diffusion (der Einsatz wird von körnig zu dicht, die beiden Netzhälften koppeln stärker), danach die Dämpfung: der Hall wird dunkler und kürzer, auch Hold-Flächen dunkeln ab.</p>
+    <p><b>Size</b>: mittlere Leitungslänge 1,5 bis 230 ms. Beim Drehen gleiten alle Tonhöhen gemeinsam (Doppler). Schnelle Sprünge (CV) klingen perkussiv, ohne zu knacken. Audio-Rate-CV ergibt FM.</p>
+    <p><b>Decay</b>: bis knapp 4 Uhr endlicher Nachhall. Von knapp 4 bis gut 4 Uhr Hold: Die Fläche steht, neues Material schichtet sich darüber. Darüber Bloom bis 1,25 pro Durchlauf: Der Hall schwillt zum Drone an und bleibt durch die Sättigung begrenzt.</p>
+    <p><b>Absorb</b>: Bis 10 Uhr steigt die Diffusion (Allpass 0 bis 0,8), der Einsatz wird von körnig zu dicht. Danach schließt ein Tiefpass in jeder Leitung von 16 auf 1,2 kHz: Der Hall wird dunkler und kürzer, auch Hold-Flächen dunkeln ab.</p>
     <p><b>Pre-Delay</b> (Panel „Blend“): 7 bis 500 ms vor dem ganzen Hall, das trockene Signal bleibt unverzögert. Schnelles Drehen verbiegt die Tonhöhe wie bei Band, ohne Knacken.</p>
-    <p><b>Tilt</b>: Klangwaage nur für den Hall, Mitte neutral; rechts heller und schlanker, links dunkler und voller.</p>
+    <p><b>Tilt</b>: Klangwaage nur für den Hall, Mitte neutral. Rechts heller und schlanker (Höhen bis +24 dB, Tiefen bis −12 dB), links dunkler und voller. Kein Lautheitsausgleich: Ganz rechts wird es deutlich lauter, der Limiter fängt die Spitzen.</p>
     <p><b>Mix</b> (Schalter BND / LRP / JMP): 35 %, 65 % oder 100 % nass, equal-power; Umschalten gleitet in ~20 ms. Danach ein Stereo-Limiter ab −2 dBFS, der den Ausgang sauber unter −0,5 dBFS hält.</p>
-    <p><b>Depth</b> (Panel „Index“, bipolar, Mitte aus): links ein Sinus-Chorus, jede der 8 Leitungen mit eigenem, leicht verstimmtem LFO; rechts zufällige, weiche Bewegung, die den Raum „atmen“ lässt; ganz rechts (ab etwa 4 Uhr) kommt der Oktav-Shimmer dazu.</p>
-    <p><b>Speed</b>: Tempo der Modulation, 0,5 bis 256 Hz (10 Uhr ≈ 3 Hz, 12 Uhr ≈ 11 Hz, 2 Uhr ≈ 39 Hz). Langsam schwebt und chorust es, schnell glättet es den Hall. Die Tonhöhenschwankung ist bei allen Tempi gleich groß. Am Modul lässt sich Speed per CV steuern.</p>
-    <p><b>Reverse</b> (Taster rastet ein): der Hall bekommt das Eingangssignal rückwärts, in Stücken von 42 bis 500 ms; die Länge stellt dann das Pre-Delay-Poti ein. Ein- und Ausschalten blendet in 20 ms über. Am Modul schaltet zusätzlich der Gate-Eingang (solange high).</p>
-    <p><b>Charakter</b> (Schalter): wie stark die Schleife sättigt. Jeder Durchlauf geht durch ein Polynom, das Obertöne zufügt, aber die Abklingzeit nicht verändert (wie die Polynom-Sättigung des Vorbilds); je lauter die Fahne, desto mehr. <b>Sanft</b>: leichte Wärme auf lauten Fahnen, Hold bleibt sauber stehen. <b>Warm</b>: kräftiger und unsymmetrisch, vor allem 2. Oberton; Hold-Flächen färben sich und dürfen sich leicht verändern. <b>Drive</b>: kräftige Sättigung, die Schleife knurrt und verdichtet. Leise Signale klingen in allen drei Stellungen fast gleich. Die Sättigung läuft mit doppelter Abtastrate, damit hohe Töne kein Aliasing in die Schleife falten. Nach dem Umschalten zeigen die Pegel-LEDs kurz den Modus: weiß, bernstein, rot.</p>
+    <p><b>Depth</b> (Panel „Index“, bipolar, Mitte aus): Die Tiefe ist ein Anteil der Laufzeit jeder Leitung, bis 100 %. Die erste Hälfte jeder Seite bleibt dezent.</p>
+    <ul>
+      <li>Links: Sinus. Jede der 4 Leitungen hat einen eigenen, leicht verstimmten LFO (mehrphasiger Chorus bis zu wilden Doppler-Schlieren).</li>
+      <li>Rechts: Körner. Jede Leitung springt von Korn zu Korn auf eine neue, zufällige Laufzeit, ohne Doppler. Langsam ändert der Raum seine Form, schnell bekommen die Töne Rauschseitenbänder.</li>
+      <li>Ganz rechts (ab etwa 4 Uhr) kommt der Oktav-Shimmer dazu.</li>
+    </ul>
+    <p><b>Speed</b>: 0,5 bis 256 Hz (10 Uhr ≈ 3 Hz, 12 Uhr ≈ 11 Hz, 2 Uhr ≈ 39 Hz). Links ist das die Sinus-Rate, rechts die Kornrate (neue Körner pro Sekunde und Leitung). Langsam schwebt es, schnell glättet und raut es. Tiefe, schnelle Körner dunkeln den Hall etwas ab und verkürzen ihn. Am Modul lässt sich Speed per CV steuern.</p>
+    <p><b>Reverse</b> (Taster rastet ein): Der Hall bekommt das Eingangssignal rückwärts, in Stücken von 42 bis 500 ms. Die Länge stellt dann das Pre-Delay-Poti ein. Die Stücke überlappen nur kurz (4–12 ms), damit nichts knackt. Ein- und Ausschalten blendet in 20 ms über. Am Modul schaltet zusätzlich der Gate-Eingang (solange high).</p>
+    <p><b>Charakter</b> (Schalter): wie stark die Schleife sättigt. Jeder Durchlauf geht durch eine symmetrische Kennlinie auf Basis eines Chebyshev-Polynoms 3. Grades, wie beim Vorbild. Sie fügt vor allem den 3. Oberton zu und lässt die Abklingzeit unverändert. Je lauter die Fahne, desto mehr.</p>
+    <ul>
+      <li><b>Sanft</b>: leichte Wärme auf lauten Fahnen, Hold bleibt sauber stehen.</li>
+      <li><b>Warm</b>: kräftiger, Hold-Flächen färben sich.</li>
+      <li><b>Drive</b>: kräftige Sättigung, die Schleife knurrt und verdichtet. Laute Holds sacken langsam in die Sättigung ab, wie bei Band.</li>
+    </ul>
+    <p>Leise Signale klingen in allen drei Stellungen fast gleich. Die Sättigung läuft mit doppelter Abtastrate, damit hohe Töne kein Aliasing in die Schleife falten. Nach dem Umschalten zeigen die Pegel-LEDs kurz den Modus: weiß, bernstein, rot.</p>
   </div>
   <div>
     <h2>Testplan</h2>
     <p>Signal wählen, Preset drücken, Regler bewegen. Was auffällt, gleich mit Preset und Uhrzeit notieren.</p>
-    <p><b>Zuerst die Neuerungen:</b> Akkord, Ambient, Speed langsam von 7 Uhr bis 5 Uhr drehen (bei Depth links und rechts). Dann Drums mit Room und Hall: körniger, wärmer, dunkler, mehr Raum? Näher am Vorbild oder schon zu viel?</p>
+    <p><b>Zuerst die Neuerungen:</b></p>
+    <ul>
+      <li>Clap mit Coffin, Room, Plate und Hall: 4 Leitungen und Diffusion 0,8. Dichter und runder oder metallischer als vorher?</li>
+      <li>Akkord mit Ambient, Depth auf 3 Uhr, Speed von 7 bis 5 Uhr: Körner statt Chorus. Gefällt das, und wo kippt es?</li>
+      <li>Drone mit Warm und Drive: ungerade Obertöne, klingt es rauer oder hohler?</li>
+    </ul>
     <ol>
       <li><b>Räume:</b> Clap, nacheinander Coffin, Room, Plate, Hall, Ambient. Glaubwürdig? Wo metallisch, wo zu dünn?</li>
       <li><b>Diffusion:</b> Clap, Plate, Absorb von 7 auf 10 Uhr: von Echos zu dichtem Rauschen. Ab wann dicht genug?</li>
       <li><b>Dämpfung:</b> Melodie, Hall, Absorb langsam nach rechts: dunkler und kürzer, ohne zu dröhnen?</li>
-      <li><b>Tilt:</b> Melodie, Ambient, Tilt ganz links und ganz rechts: bleibt die Lautstärke ungefähr gleich?</li>
+      <li><b>Tilt:</b> Melodie, Ambient, Tilt ganz links und ganz rechts: ±24 dB Höhen. Zu extrem, oder genau richtig?</li>
       <li><b>Size:</b> Akkord, Hall, Size langsam drehen, dann schnell: schöne Glides? Zirpt oder knackt etwas?</li>
       <li><b>Pre-Delay:</b> Drums, Room, Pre-Delay hoch: löst sich der Hall vom Schlag? Schnell gedreht: Bandjaulen statt Knacken?</li>
       <li><b>Hold:</b> Melodie, Hold, mehrmals abspielen: steht die Fläche, ohne lauter oder leiser zu werden?</li>
       <li><b>Bloom:</b> Akkord, Heaven und Drone: zu rau, pumpt es, wird es zu laut?</li>
-      <li><b>Modulation:</b> Melodie, Hall, Depth ganz links und ganz rechts, Speed von 7 bis 5 Uhr: zu viel, zu wenig, zu körnig? Ab wann glättet es?</li>
+      <li><b>Modulation:</b> Melodie, Hall, Depth ganz links und ganz rechts, Speed von 7 bis 5 Uhr: zu viel, zu wenig, zu körnig? Ab wann glättet es? Hält Hold mit tiefen Körnern noch genug?</li>
       <li><b>Shimmer:</b> Akkord, Shimmer-Wolke, dann Decay auf 4 Uhr (Hold): zu hell, zu laut, zu wenig?</li>
       <li><b>Reverse:</b> Melodie mit Reverse und Reverse-Swells; Drums mit Reverse-Throw, Taster im Takt drücken: sauber rückwärts? Pumpt es an den Stückgrenzen?</li>
       <li><b>Charakter:</b> Akkord, Drone, Sanft, Warm, Drive; Drums mit Dub-Platte und Hall bei Sanft. Genug Wärme in Sanft? Warm runder, Drive rauer? Klickt das Umschalten?</li>
@@ -233,12 +253,12 @@ footer{color:var(--muted);font-size:14px}
       <li>Regler: ziehen (Shift = fein), Mausrad, Pfeiltasten, Doppelklick = Grundstellung. Unter jedem Regler: Beschriftung am Modul und Stellung als Uhrzeit (7 Uhr = links, 5 Uhr = rechts).</li>
       <li>LEDs wie am Modul: Modulation, Reverse, Pegel L/R. Nach dem Umschalten des Charakters zeigen die Pegel-LEDs kurz den Modus.</li>
       <li>Leertaste: Abspielen.</li>
-      <li>Engine: WebAssembly-Build von <code>dsp/</code>, derselbe Code wie im Modul, 48 kHz, Steuerrate 750 Hz (Modul: 1 kHz).</li>
+      <li>Engine: WebAssembly-Build von <code>dsp/</code>, derselbe Code wie im Modul, 4 Leitungen, 48 kHz, Steuerrate 1,5 kHz (Modul: 2 kHz).</li>
       <li>Eigene Dateien bleiben im Browser, nichts wird hochgeladen.</li>
     </ul>
   </div>
 </div></section>
-<footer class="band" style="padding-top:0"><div class="wrap">Aether Versio ist eine eigenständige Firmware für die Versio-Plattform. Stand: alle 9 Schritte und die erste Feedback-Runde (Speed-Regler, Mix-Schalter, mehr Korn, Wärme, Größe) umgesetzt.</div></footer>
+<footer class="band" style="padding-top:0"><div class="wrap">Aether Versio ist eine eigenständige Firmware für die Versio-Plattform. Stand: alle 9 Schritte, die erste Feedback-Runde und der Abgleich mit dem Paper zum Vorbild umgesetzt.</div></footer>
 
 <script>
 {
@@ -288,7 +308,7 @@ const meanMs = (s) => 1.5 * Math.pow(230 / 1.5, s);
 const rateHz = (v) => 0.5 * Math.pow(512, v);
 const damping = (a) => Math.min(1, Math.max(0, (a - 0.3) / 0.7));
 function decayText(d, s, a) {
-  if (d > 0.94) return 'Bloom +' + Math.round(20 * ((d - 0.94) / 0.06) ** 2) + ' %';
+  if (d > 0.94) return 'Bloom +' + Math.round(25 * ((d - 0.94) / 0.06) ** 2) + ' %';
   if (d >= 0.88) return 'Hold ∞';
   const x = 1 - d / 0.88;
   const r = (100 * x ** 1.3 + 1500 * x ** 16) * Math.pow(meanMs(0.5) / meanMs(s), 0.5);
@@ -310,16 +330,16 @@ function valText(k) {
   }
   if (k.id === 'absorb') {
     if (v <= 0.3) return 'Diffusion\n' + Math.round(v / 0.3 * 100) + ' %';
-    const u = damping(v), fc = 7000 * Math.pow(1000 / 7000, u);
+    const u = damping(v), fc = 16000 * Math.pow(1200 / 16000, u);
     return 'Dämpfung\n' + Math.round(u * 100) + ' % · ' + (fc >= 1000 ? de(fc / 1000, 1) + ' kHz' : Math.round(fc) + ' Hz');
   }
   if (k.id === 'depth') {
     const m = modAmounts(v);
     if (m.kind === 0) return 'aus';
-    const cents = (pd) => Math.round(1200 * Math.log2(1 + pd));
-    if (m.kind === 1) return 'Sinus-Chorus\n±' + cents(0.010 * m.cyclic) + ' Cent';
-    if (m.kind === 2) return 'Zufall\n±' + cents(0.016 * m.random) + ' Cent';
-    return 'Shimmer\n' + Math.round(m.shimmer * 100) + ' %';
+    const pct = (f) => (f < 0.1 ? de(100 * f, f < 0.01 ? 2 : 1) : Math.round(100 * f)) + ' %';
+    if (m.kind === 1) return 'Sinus\n' + pct(modFraction(m.cyclic)) + ' der Laufzeit';
+    if (m.kind === 2) return 'Körner\n' + pct(modFraction(m.random)) + ' Streuung';
+    return 'Körner + Shimmer\n' + Math.round(m.shimmer * 100) + ' %';
   }
   return '';
 }
@@ -327,10 +347,12 @@ function valText(k) {
 function modAmounts(depth) {
   const c = depth - 0.5, a = (Math.abs(c) - 0.03) / 0.47;
   if (a <= 0) return { kind: 0, cyclic: 0, random: 0, shimmer: 0 };
-  if (c < 0) return { kind: 1, cyclic: a * a, random: 0, shimmer: 0 };
+  if (c < 0) return { kind: 1, cyclic: a, random: 0, shimmer: 0 };
   const r = Math.min(1, a / 0.8), sh = Math.max(0, (a - 0.8) / 0.2);
-  return { kind: sh > 0 ? 3 : 2, cyclic: 0, random: r * r, shimmer: sh };
+  return { kind: sh > 0 ? 3 : 2, cyclic: 0, random: r, shimmer: sh };
 }
+// Mirror of params::ModFraction: share of the line delay (0.1 % .. 100 %).
+const modFraction = (a) => a * 0.001 * Math.pow(1000, a);
 
 /* ---------- knobs ---------- */
 // Knob position as a clock time on the module: 7 = fully CCW, 12 = centre, 5 = fully CW (quarter hours).

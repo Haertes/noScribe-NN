@@ -37,9 +37,9 @@ class AetherProcessor extends AudioWorkletProcessor {
     const a = inp[0];
     const b = inp[1] || inp[0];
     const n = out[0].length;
-    // Two chunks of 64: control rate 750 Hz, close to the module's 1 kHz.
-    for (let off = 0; off < n; off += 64) {
-      const m = Math.min(64, n - off);
+    // Chunks of 32: control rate 1.5 kHz, close to the module's 2 kHz.
+    for (let off = 0; off < n; off += 32) {
+      const m = Math.min(32, n - off);
       for (let i = 0; i < m; i++) {
         this.il[i] = a ? a[off + i] : 0;
         this.ir[i] = b ? b[off + i] : 0;

@@ -3,6 +3,94 @@
 Zu jedem Entwicklungsschritt: welche Dateien anhören und worauf achten.
 Die Dateien erzeugt `build/desktop/aether_render` in `renders/`.
 
+## Paper-Abgleich: alle Abweichungen vom Vorbild umgebaut
+
+Grundlage ist der Volltext des Papers zum Vorbild (ICMC 2015). Gewünscht
+war, alle Abweichungen anzugleichen. Den Abgleich im Detail zeigt
+[research.md](research.md), „Aussagen des Papers“.
+
+**Was jetzt wie beim Vorbild ist:**
+- **4 Leitungen** mit einer Hadamard-Matrix statt 8 in zwei Gruppen. Die
+  8-Leitungs-Version gibt es noch als Vergleichs-Build
+  (`-DAETHER_FDN_LINES=8`).
+- **Dämpfung:** ein Tiefpass 1. Ordnung pro Leitung, für alle gleich
+  (16 kHz → 1,2 kHz), und eine Verstärkung pro Umlauf für alle Leitungen.
+- **Diffusion:** Allpässe bis 0,8, alle kürzer als 15 ms.
+- **Sättigung:** symmetrisch, Chebyshev 3. Grades, also vor allem der
+  3. Oberton.
+- **Bloom** bis ×1,25 pro Umlauf.
+- **Depth rechts: Körner.** Jedes Korn liest mit einer zufälligen, festen
+  Verzögerung, Speed ist die Kornrate. Kein Chorus, kein Doppler.
+- **Depth links:** Sinus bis 100 % der Laufzeit.
+- **Shimmer** bleibt am Ende des rechten Wegs.
+- **Schnelle CV:** Steuerrate 2 kHz (Web-Seite 1,5 kHz), Median aus 3 gegen
+  Ausreißer, Glättung, die beim Bewegen bis 400 Hz aufmacht.
+- **Reverse:** Die Stücke überlappen nur kurz (ein Achtel, 4–12 ms).
+- **Tilt:** ±24 dB in den Höhen, symmetrisch, ohne Lautheitsausgleich.
+
+**Eigene Lösungen und Kompromisse:**
+- **Körner nacheinander statt in vier Lagen.** Vier überlappende Fenster
+  verlieren bei unkorrelierten Lesepositionen gut 4 dB pro Umlauf: Hold
+  und lange Fahnen sterben. Jeder Ausgleich dafür wurde instabil. Jetzt
+  klingt jedes Korn allein und blendet in 4 ms ins nächste über; nur dort
+  werden die Höhen leistungsrichtig ausgeglichen. Klanglich bleibt es
+  körnig ohne Doppler.
+- **Tiefe, schnelle Körner** dunkeln den Hall etwas ab und verkürzen ihn,
+  in kleinen Räumen deutlich (bei schneller Speed bis 10–25 dB weniger
+  in 10 s Hold). Bei langsamer und mittlerer Speed bleibt der Hold
+  innerhalb ±4 dB.
+- **Sinus-Tonhöhendeckel ±15 %.** Ohne ihn wird tiefe, schnelle Modulation
+  zu Audio-FM, und der Hall klingt in Sekundenbruchteilen ab. Bei schneller
+  Speed sinkt die Tiefe deshalb automatisch.
+- **Nachklingen kleiner Räume:** 4 Leitungen mit Diffusion 0,8 lassen in
+  kleinen Räumen einzelne Frequenzen etwas länger stehen als 8 Leitungen
+  (auch mit 0,7 kaum besser). Wenn dich das stört: Absorb etwas weiter
+  rechts, Depth etwas aus der Mitte, oder wir gehen zurück auf 8 Leitungen.
+- **Warm und Drive** färben jetzt mit ungeraden Obertönen, also eher
+  „Röhre/Band“ als „Transistor-warm“. Laute Drive-Holds sacken in 4 s um
+  bis zu 1,5 dB ab und pendeln sich dann ein.
+- **Tilt ganz rechts** wird deutlich lauter; der Limiter fängt es.
+- **Schnelle Size-Sprünge** klingen perkussiv (Becken-Swoosh), wie im
+  Paper beschrieben.
+
+**Messwerte (vorher → jetzt):**
+
+| Messung | vorher | jetzt |
+|---|---|---|
+| Nachhall Coffin / Room / Plate / Hall / Ambient | 0,2 / 1,3 / 3,4 / 5,4 / 12 s | 0,19 / 1,9 / 3,9 / 6,1 / 12,8 s |
+| Obertöne Sanft / Warm / Drive (220 Hz, Decay 0,6) | −47 / −33 / −21 dB | −45 / −35 / −30 dB |
+| 3. Oberton im Hold, Sanft / Warm / Drive | – | −56 / −45 / −36 dB |
+| Pegelneutralität der Wärmekurve | – | 0,03 dB |
+| Körner Depth 3–4 Uhr, Nachhall-Änderung | – | +14 / −21 % |
+| Steuerrate Modul | 1 kHz | 2 kHz |
+| Flash | ~105 KB | 105,7 KB von 128 KB |
+| Rechenlast (Schätzung) | 47–68 % | 35–55 % |
+
+Spektraler Schwerpunkt der Vergleichs-Renders, vorher → 4 Leitungen →
+8 Leitungen (ohne die erste Sekunde):
+
+| Render | Schwerpunkt (Hz) | Pegel (dB) |
+|---|---|---|
+| Room, Drums | 286 → 217 → 265 | −20,2 → −19,0 → −19,8 |
+| Plate, Clap | 1333 → 1509 → 1533 | −59,6 → −58,0 → −59,2 |
+| Hall, Akkord | 448 → 356 → 377 | −47,4 → −45,5 → −45,7 |
+| Ambient, Melodie | 755 → 737 → 760 | −32,0 → −32,9 → −33,4 |
+| Ambient schnell, Akkord | 401 → 442 → 449 | −44,5 → −44,9 → −44,7 |
+| Shimmer, Melodie | 1088 → 1520 → 1135 | −32,9 → −32,7 → −33,3 |
+| Techno-Hold-Pad, Akkord | 387 → 355 → 309 | −39,0 → −36,7 → −38,3 |
+| Heaven, Akkord | 629 → 739 → 711 | −16,9 → −18,1 → −18,2 |
+| Coffin, Drums | 293 → 328 → 303 | −19,5 → −20,0 → −19,7 |
+
+| Datei | Worauf achten |
+|---|---|
+| `vergleich/NN_<preset>_<signal>__alt_neu4_neu8.mp3` | Je 10 s: alte Version, dann 4 Leitungen (neu), dann 8 Leitungen, getrennt durch kurze Pausen. Klingt 4 näher am Vorbild? Ist 4 zu metallisch oder zu ringend gegenüber 8? |
+| `06_shimmer_melody…` | Der Shimmer ist mit 4 Leitungen heller. Zu grell? |
+| `05_ambient_fast_chord…` | Körner bei schneller Speed: rau genug, zu dunkel, zu kurz? |
+| `07_techno_holdpad_chord…` | Hold mit Körnern: steht die Fläche, oder sackt sie ab? |
+
+Im Browser-Hörtest: Depth rechts langsam aufdrehen (Speed 7 Uhr, dann
+12 Uhr), Size schnell hin und her drehen, Tilt ganz rechts, Drive im Hold.
+
 ## Feedback-Runde 1: Speed-Regler, Mix-Schalter, mehr Charakter
 
 Rückmeldung nach dem ersten Hörtest: klingt gut, hat aber noch nicht ganz

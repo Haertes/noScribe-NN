@@ -27,7 +27,7 @@ struct Controls
     float predelay = 0.f;  // 7..500 ms, exponential
     float absorb   = 0.f;  // 0..0.3 diffusion, 0.3..1 damping
     float tilt     = 0.5f; // bipolar, 0.5 = flat
-    float depth    = 0.5f; // bipolar, 0.5 = no modulation; left sine, right random/shimmer
+    float depth    = 0.5f; // bipolar, 0.5 = no modulation; left sine, right grains/shimmer
     float speed    = 0.5f; // modulation rate, 0.5..256 Hz exponential (12:00 = ~11 Hz)
     int   character = 0;   // 0 clean, 1 warm, 2 drive (loop saturation)
     bool  reverse   = false; // button latch OR gate: Pre-Delay buffer played backwards
@@ -39,12 +39,12 @@ struct Telemetry
     float    loop_rms     = 0.f;        // per-line RMS inside the loop
     float    agc_gain     = 1.f;        // < 1 when the loop AGC is working
     float    limiter_gain = 1.f;        // < 1 when the output limiter works (block minimum)
-    float    t60          = 0.f;        // nominal T60 below the damping corner (s), INFINITY on hold
-    float    t60_hf       = 0.f;        // ... above the damping corner
-    int      mod_kind     = 0;          // 0 off, 1 cyclic, 2 random, 3 random + shimmer
-    float    mod_amount   = 0.f;        // 0..1 (cyclic or random amount)
+    float    t60          = 0.f;        // nominal T60 at low frequencies (s), INFINITY on hold
+    float    t60_hf       = 0.f;        // ... at 4 kHz (line lowpass included)
+    int      mod_kind     = 0;          // 0 off, 1 cyclic, 2 grains, 3 grains + shimmer
+    float    mod_amount   = 0.f;        // 0..1 (cyclic or grain amount)
     float    shimmer      = 0.f;        // 0..1
-    float    mod_signal   = 0.f;        // LFO / random signal of loop 0, -1..1
+    float    mod_signal   = 0.f;        // sine / grain position of line 0, -1..1
     float    mod_led      = 0.f;        // LED phase 0..1 (slowed down at fast rates)
     float    mod_rate_hz  = 11.f;       // modulation rate
     float    reverse      = 0.f;        // 0 forward .. 1 reverse (crossfade position)
@@ -103,13 +103,15 @@ class Engine
     EarlyReflections er_;
     Modulator        mod_;
 
+    Median3         size_med_, predelay_med_, decay_med_, absorb_med_;
     DynamicSmoother size_smooth_;
     DynamicSmoother predelay_smooth_;
+    DynamicSmoother decay_smooth_;
+    DynamicSmoother absorb_smooth_;
+    OnePole         diffusion_smooth_;
     SlewGlide       size_glide_;
     SlewGlide       predelay_glide_;
-    OnePole         decay_smooth_;
     OnePole         mix_smooth_;
-    OnePole         absorb_smooth_;
     OnePole         tilt_smooth_;
     OnePole         depth_smooth_;
     OnePole         speed_smooth_;
@@ -118,7 +120,8 @@ class Engine
     Ramp            er_ramp_;
     Ramp            tilt_lo_ramp_;
     Ramp            tilt_hi_ramp_;
-    Ramp            tilt_mk_ramp_;
+    Ramp            tilt_clo_ramp_; // shelf split coefficients
+    Ramp            tilt_chi_ramp_;
     TiltEq          tilt_[2];
     OutputLimiter   limiter_;
     DcBlocker       in_dc_[2];
@@ -139,7 +142,7 @@ class Engine
     float fdn_in_r_[kMaxBlock];
     float er_l_[kMaxBlock];
     float er_r_[kMaxBlock];
-    float mod_buf_[kMaxBlock][Fdn::kLines];
+    ModFrame mod_buf_[kMaxBlock];
 
     Telemetry tele_;
 };

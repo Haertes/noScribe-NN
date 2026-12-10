@@ -8,8 +8,11 @@ namespace aether
 {
 namespace
 {
-constexpr float kRevFadeSec = 0.02f; // reverse on/off crossfade
-}
+constexpr float kRevFadeSec    = 0.02f;  // reverse on/off crossfade
+constexpr float kOverlapShare  = 0.125f; // segment share of the boundary overlap
+constexpr float kOverlapMinSec = 0.004f;
+constexpr float kOverlapMaxSec = 0.012f;
+} // namespace
 
 bool PreDelay::Init(Arena& arena, float sample_rate)
 {
@@ -20,6 +23,7 @@ bool PreDelay::Init(Arena& arena, float sample_rate)
             return false;
         line.Init(mem, kSize);
     }
+    sr_       = sample_rate;
     fade_inc_ = 1.f / (kRevFadeSec * sample_rate);
     Reset();
     return true;
@@ -30,53 +34,22 @@ void PreDelay::Reset()
     first_    = true;
     rev_mix_  = 0.f;
     heads_on_ = false;
+    fading_   = false;
     heads_[0] = Head{};
     heads_[1] = Head{};
 }
 
-void PreDelay::StartSegment(Head& h, uint32_t len, uint32_t k)
+void PreDelay::StartSegment(Head& h)
 {
-    h.len         = len;
-    h.k           = k;
-    const float w = kPi / static_cast<float>(len);
-    h.rc          = std::cos(w);
-    h.rs          = std::sin(w);
-    const float a = w * static_cast<float>(k);
-    h.c           = std::cos(a);
-    h.s           = std::sin(a);
-}
-
-void PreDelay::StartHeads(uint32_t len)
-{
-    StartSegment(heads_[0], len, 0);
-    StartSegment(heads_[1], len, len / 2u);
-    heads_on_ = true;
-}
-
-// Length of head B's next segment: up to the next middle of head A's segment
-// (where A's window peaks), so that the two windows stay complementary. Too
-// short a remainder skips to the middle after that.
-uint32_t PreDelay::HeadBLength() const
-{
-    const Head&    a    = heads_[0];
-    const uint32_t half = a.len / 2u;
-    uint32_t       m1, m2;
-    if(a.k < half)
-    {
-        m1 = half - a.k;
-        m2 = (a.len - a.k) + rev_len_ / 2u;
-    }
-    else
-    {
-        m1 = (a.len - a.k) + rev_len_ / 2u;
-        m2 = m1 + rev_len_;
-    }
-    uint32_t len = m1 >= rev_len_ / 4u ? m1 : m2;
-    if(len < kRevMin / 2u)
-        len = kRevMin / 2u;
-    if(len > kRevMax)
-        len = kRevMax;
-    return len;
+    h.k               = 0;
+    h.len             = rev_len_;
+    const float x     = Clamp(kOverlapShare * static_cast<float>(h.len), kOverlapMinSec * sr_,
+                              kOverlapMaxSec * sr_);
+    uint32_t    ov    = static_cast<uint32_t>(x + 0.5f);
+    const uint32_t mx = h.len / 2u;
+    h.overlap         = ov < mx ? ov : mx;
+    if(h.overlap < 1u)
+        h.overlap = 1u;
 }
 
 void PreDelay::Process(float* l, float* r, size_t n, float delay, bool reverse, float reverse_len)
@@ -107,7 +80,11 @@ void PreDelay::Process(float* l, float* r, size_t n, float delay, bool reverse, 
     const bool  use_fwd = m0 < 1.f || m1 < 1.f;
     const bool  use_rev = m0 > 0.f || m1 > 0.f;
     if(use_rev && !heads_on_)
-        StartHeads(rev_len_);
+    {
+        StartSegment(heads_[0]);
+        fading_   = false;
+        heads_on_ = true;
+    }
     const float gf0 = std::cos(0.5f * kPi * m0), gf1 = std::cos(0.5f * kPi * m1);
     const float gr0 = std::sin(0.5f * kPi * m0), gr1 = std::sin(0.5f * kPi * m1);
     const float gf_step = (gf1 - gf0) / nf, gr_step = (gr1 - gr0) / nf;
@@ -131,22 +108,43 @@ void PreDelay::Process(float* l, float* r, size_t n, float delay, bool reverse, 
         }
         if(use_rev)
         {
-            float yl = 0.f, yr = 0.f;
-            for(int h = 0; h < 2; h++)
+            Head& a = heads_[0];
+            if(!fading_ && a.k + a.overlap >= a.len)
             {
-                Head&          hd = heads_[h];
-                const uint32_t dd = 1u + 2u * hd.k; // 1 = newest sample
-                yl += hd.s * line_[0].ReadInt(dd);
-                yr += hd.s * line_[1].ReadInt(dd);
-                const float c = hd.c * hd.rc - hd.s * hd.rs;
-                hd.s          = hd.s * hd.rc + hd.c * hd.rs;
-                hd.c          = c;
-                if(++hd.k >= hd.len)
+                // The next segment starts at the newest audio and fades in
+                // while this one plays out.
+                StartSegment(heads_[1]);
+                const float w = 0.5f * kPi / static_cast<float>(a.overlap);
+                xrc_          = std::cos(w);
+                xrs_          = std::sin(w);
+                xc_           = 1.f;
+                xs_           = 0.f;
+                fading_       = true;
+            }
+            const uint32_t da = 1u + 2u * a.k; // 1 = newest sample
+            float          yl = line_[0].ReadInt(da);
+            float          yr = line_[1].ReadInt(da);
+            if(fading_)
+            {
+                Head&          b  = heads_[1];
+                const uint32_t db = 1u + 2u * b.k;
+                yl                = xc_ * yl + xs_ * line_[0].ReadInt(db);
+                yr                = xc_ * yr + xs_ * line_[1].ReadInt(db);
+                const float c     = xc_ * xrc_ - xs_ * xrs_;
+                xs_               = xs_ * xrc_ + xc_ * xrs_;
+                xc_               = c;
+                b.k++;
+            }
+            if(++a.k >= a.len)
+            {
+                if(fading_)
                 {
-                    if(h == 0)
-                        StartSegment(hd, rev_len_, 0);
-                    else
-                        StartSegment(hd, HeadBLength(), 0);
+                    heads_[0] = heads_[1];
+                    fading_   = false;
+                }
+                else
+                {
+                    StartSegment(a);
                 }
             }
             out_l += gr * yl;
@@ -157,21 +155,7 @@ void PreDelay::Process(float* l, float* r, size_t n, float delay, bool reverse, 
     }
     delay_   = delay;
     rev_mix_ = m1;
-    if(heads_on_)
-    {
-        if(m1 <= 0.f)
-        {
-            heads_on_ = false;
-        }
-        else
-        {
-            for(auto& hd : heads_)
-            {
-                const float g = 1.5f - 0.5f * (hd.c * hd.c + hd.s * hd.s);
-                hd.c *= g;
-                hd.s *= g;
-            }
-        }
-    }
+    if(heads_on_ && m1 <= 0.f)
+        heads_on_ = false;
 }
 } // namespace aether

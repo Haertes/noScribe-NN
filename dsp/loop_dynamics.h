@@ -54,6 +54,25 @@ inline float SoftKnee(float x, float knee)
     return x < 0.f ? -y : y;
 }
 
+// Identity below `knee`, then the cubic soft clip u - 4 u^3 / (27 (1 - knee)^2)
+// (u = |x| - knee) up to the ceiling 1.0, reached with zero slope at
+// |x| = knee + 1.5 (1 - knee); flat beyond. The join at the knee is C2
+// (no curvature step), and a sine driven into the cubic part gains mainly a
+// 3rd harmonic. With knee 0 it is the classic cubic soft clip
+// x - 4 x^3 / 27. |output| <= 1 for every input.
+inline float CubicKnee(float x, float knee)
+{
+    const float a = std::fabs(x);
+    if(a <= knee)
+        return x;
+    const float w = 1.f - knee;
+    const float u = a - knee;
+    float       y = 1.f;
+    if(u < 1.5f * w)
+        y = knee + u - u * u * u * (4.f / 27.f) / (w * w);
+    return x < 0.f ? -y : y;
+}
+
 // Same curve with an arbitrary ceiling.
 inline float SoftKneeCeiling(float x, float knee, float ceiling)
 {

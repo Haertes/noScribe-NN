@@ -6,21 +6,27 @@ namespace aether
 {
 namespace
 {
-// Per-loop rate factors (+-5 %): the LFOs drift against each other.
-constexpr float kDetune[Modulator::kLines] = {1.000f, 0.957f, 1.043f, 0.971f,
-                                              1.029f, 0.949f, 1.012f, 1.053f};
-// Largest change of an excursion per sample caused by Depth: a fast Depth
-// move glides instead of jerking every read head at once (0.01 = 1 % pitch).
-constexpr float kAmpSlew = 0.01f;
-// Largest change of the LFO period per sample when Speed jumps (CV). The
-// excursion follows the period, so it changes by at most
-// PD * kPeriodSlew / (2 pi) per sample (sine) or PD * kPeriodSlew / 3
-// (random): about a third resp. two thirds of the modulation itself.
+// Per-line rate factors: the sines drift against each other (+-5 %), the
+// grain clocks a little less (+-3 %).
+constexpr float kDetune[8]      = {1.000f, 0.957f, 1.043f, 0.971f,
+                                   1.029f, 0.949f, 1.012f, 1.053f};
+constexpr float kGrainDetune[8] = {1.000f, 0.971f, 1.029f, 0.988f,
+                                   1.012f, 0.977f, 1.023f, 0.994f};
+// Largest change of an excursion per sample caused by Depth, in samples of
+// the longest line: a fast Depth move glides instead of jerking every read
+// head at once (0.05 = 5 % pitch at most).
+constexpr float kAmpSlew = 0.05f;
+// Largest change of the period per sample when Speed jumps (CV).
 constexpr float kPeriodSlew = 2.f;
 // The phasor rotations are recomputed when the period has moved by more
 // than this share (0.2 % rate error is inaudible; saves the trig calls
 // while the knob only jitters).
 constexpr float kRotTolerance = 0.002f;
+// Grain crossfade time: long enough that switching between unrelated audio
+// never clicks, short enough that the loop rarely sums two grains (their
+// sum loses power where they are unrelated). At fast rates the fades fill
+// the whole grain.
+constexpr float kGrainFadeSec = 0.004f;
 // LED: rate f is shown as f / (1 + f / kLedMaxHz): true at slow rates,
 // approaching kLedMaxHz at fast ones.
 constexpr float kLedMaxHz = 6.f;
@@ -28,11 +34,6 @@ constexpr float kLedMaxHz = 6.f;
 constexpr float kHpHz     = 150.f;
 constexpr float kPreLpHz  = 5000.f;
 constexpr float kPostLpHz = 8000.f;
-
-inline float Smoothstep(float x)
-{
-    return x * x * (3.f - 2.f * x);
-}
 } // namespace
 
 void Modulator::Init(float sample_rate, uint32_t seed)
@@ -49,18 +50,18 @@ void Modulator::Reset()
         const float ph = kTwoPi * static_cast<float>(i) / kLines;
         c_[i]          = std::cos(ph);
         s_[i]          = std::sin(ph);
-        prev_[i]       = NextRandom();
-        next_[i]       = NextRandom();
-        ph_[i]         = static_cast<float>(i) / kLines;
-        amp_cyc_[i]    = 0.f;
-        amp_rnd_[i]    = 0.f;
+        // Grain clocks staggered by a quarter of the grain spacing per line.
+        gph_[i] = static_cast<float>(i) / (4.f * kLines);
+        for(int k = 0; k < kGrainLayers; k++)
+            grand_[i][k] = 0.5f * NextRandom();
     }
-    pd_cyc_     = 0.f;
-    pd_rnd_     = 0.f;
+    cyc_        = 0.f;
+    cyc_eff_    = 0.f;
+    grain_      = 0.f;
     rot_period_ = -1.f;
-    sig0_      = 0.f;
-    led_phase_ = 0.f;
-    first_     = true;
+    sig0_       = 0.f;
+    led_phase_  = 0.f;
+    first_      = true;
 }
 
 float Modulator::NextRandom()
@@ -72,51 +73,55 @@ float Modulator::NextRandom()
     return static_cast<float>(rng_ >> 8) * (2.f / 16777216.f) - 1.f;
 }
 
-bool Modulator::Process(size_t n, const ModTargets& t, float (*out)[kLines])
+ModMode Modulator::Process(size_t n, const ModTargets& t, ModFrame* out)
 {
     if(n == 0)
-        return false;
+        return ModMode::kOff;
     const float nf    = static_cast<float>(n);
     const float inv_n = 1.f / nf;
 
-    const float rate        = t.rate_hz > 0.01f ? t.rate_hz : 0.01f;
-    const float period_tgt  = sr_ / rate;
-    const float pd_cyc_tgt  = t.cyclic_pd > 0.f ? t.cyclic_pd : 0.f;
-    const float pd_rnd_tgt  = t.random_pd > 0.f ? t.random_pd : 0.f;
+    const float rate       = t.rate_hz > 0.01f ? t.rate_hz : 0.01f;
+    const float period_tgt = sr_ / rate;
+    const float cyc_tgt    = Clamp(t.cyclic, 0.f, 1.f);
+    const float grain_tgt  = Clamp(t.grain, 0.f, 1.f);
+    const float cyc0 = cyc_eff_, grain0 = grain_;
     if(first_)
     {
         period_ = period_tgt;
-        pd_cyc_ = pd_cyc_tgt;
-        pd_rnd_ = pd_rnd_tgt;
+        cyc_    = cyc_tgt;
+        grain_  = grain_tgt;
     }
     else
     {
         const float dp = kPeriodSlew * nf;
         period_ += Clamp(period_tgt - period_, -dp, dp);
-        // Depth: limit the excursion change (A = PD * P / k) to kAmpSlew.
-        const float dc = kAmpSlew * nf * kTwoPi / period_;
-        const float dr = kAmpSlew * nf * 3.f / period_;
-        pd_cyc_ += Clamp(pd_cyc_tgt - pd_cyc_, -dc, dc);
-        pd_rnd_ += Clamp(pd_rnd_tgt - pd_rnd_, -dr, dr);
+        // Excursion = 0.5 * depth * delay (sine) resp. up to that (grains).
+        const float dd = 2.f * kAmpSlew * nf / (t.max_delay > 1.f ? t.max_delay : 1.f);
+        cyc_ += Clamp(cyc_tgt - cyc_, -dd, dd);
+        grain_ += Clamp(grain_tgt - grain_, -dd, dd);
     }
+    {
+        // Peak speed of a sine: 0.5 * depth * delay * 2 pi / period, capped
+        // for the period as it is now (it glides after a Speed jump).
+        const float cap = 2.f * kModMaxPitch * period_ / (kTwoPi * (t.max_delay > 1.f ? t.max_delay : 1.f));
+        cyc_eff_        = cyc_ < cap ? cyc_ : cap;
+    }
+    const float cyc_start   = first_ ? cyc_eff_ : cyc0;
+    const float grain_start = first_ ? grain_ : grain0;
+    first_                  = false;
 
-    const float f_led = sr_ / period_;
+    const float f_led       = sr_ / period_;
     auto        advance_led = [&]() {
         led_phase_ += f_led / (1.f + f_led / kLedMaxHz) * nf / sr_;
         led_phase_ -= std::floor(led_phase_);
     };
-    if(!first_ && pd_cyc_ <= 0.f && pd_rnd_ <= 0.f)
+    const bool grains = grain_ > 0.f || grain_start > 0.f;
+    if(!grains && cyc_eff_ <= 0.f && cyc_start <= 0.f)
     {
-        bool idle = true;
-        for(int i = 0; i < kLines; i++)
-            idle = idle && amp_cyc_[i] <= 0.f && amp_rnd_[i] <= 0.f;
-        if(idle)
-        {
-            // Nothing to do: the phases pause, the excursions are all 0.
-            sig0_ = 0.f;
-            advance_led();
-            return false;
-        }
+        // Nothing to do: the phases pause, all excursions are 0.
+        sig0_ = 0.f;
+        advance_led();
+        return ModMode::kOff;
     }
 
     if(std::fabs(period_ - rot_period_) > kRotTolerance * period_)
@@ -129,63 +134,84 @@ bool Modulator::Process(size_t n, const ModTargets& t, float (*out)[kLines])
         }
         rot_period_ = period_;
     }
-    const float* rc = rot_c_;
-    const float* rs = rot_s_;
 
-    float rstep[kLines];
-    float cyc0[kLines], cyc_inc[kLines], rnd0[kLines], rnd_inc[kLines];
-    for(int i = 0; i < kLines; i++)
+    // Sine depth ramps over the block (peak = half the peak-to-peak share).
+    float       cyc      = 0.5f * cyc_start;
+    const float cyc_step = 0.5f * (cyc_eff_ - cyc_start) * inv_n;
+
+    if(!grains)
     {
-        // Per-line period; a sine of amplitude A moves at most 2 pi A / P
-        // samples per sample, a smoothstep segment between random targets
-        // (span up to 2 A) at most 3 A / P.
-        const float p = period_ / kDetune[i];
-        rstep[i]      = 1.f / p;
-
-        // The cap only changes with Size (bounded speed). The block starts
-        // at the last block's excursion (within the last cap) and ramps to
-        // one within this block's cap; the loop length ramps linearly too,
-        // so the excursion stays within the cap at every sample.
-        const float cap   = t.cap[i] > 0.f ? t.cap[i] : 0.f;
-        float       a_cyc = pd_cyc_ * p * (1.f / kTwoPi);
-        float       a_rnd = pd_rnd_ * p * (1.f / 3.f);
-        a_cyc             = a_cyc < cap ? a_cyc : cap;
-        a_rnd             = a_rnd < cap ? a_rnd : cap;
-        if(first_)
+        for(size_t s = 0; s < n; s++)
         {
-            amp_cyc_[i] = a_cyc;
-            amp_rnd_[i] = a_rnd;
-        }
-        cyc0[i]     = amp_cyc_[i];
-        rnd0[i]     = amp_rnd_[i];
-        cyc_inc[i]  = (a_cyc - cyc0[i]) * inv_n;
-        rnd_inc[i]  = (a_rnd - rnd0[i]) * inv_n;
-        amp_cyc_[i] = a_cyc;
-        amp_rnd_[i] = a_rnd;
-    }
-    first_ = false;
-
-    for(size_t s = 0; s < n; s++)
-    {
-        for(int i = 0; i < kLines; i++)
-        {
-            const float c = c_[i] * rc[i] - s_[i] * rs[i];
-            s_[i]         = s_[i] * rc[i] + c_[i] * rs[i];
-            c_[i]         = c;
-
-            ph_[i] += rstep[i];
-            if(ph_[i] >= 1.f)
+            cyc += cyc_step;
+            for(int i = 0; i < kLines; i++)
             {
-                ph_[i] -= 1.f;
-                prev_[i] = next_[i];
-                next_[i] = NextRandom();
+                const float c = c_[i] * rot_c_[i] - s_[i] * rot_s_[i];
+                s_[i]         = s_[i] * rot_c_[i] + c_[i] * rot_s_[i];
+                c_[i]         = c;
+                out[s].off[i][0] = cyc * s_[i];
             }
-            const float rnd = prev_[i] + (next_[i] - prev_[i]) * Smoothstep(ph_[i]);
-
-            cyc0[i] += cyc_inc[i];
-            rnd0[i] += rnd_inc[i];
-            out[s][i] = cyc0[i] * s_[i] + rnd0[i] * rnd;
         }
+        sig0_ = s_[0];
+    }
+    else
+    {
+        // Grain clock: one phase per line, a full cycle spans four grains
+        // (layers 0..3 in turn). A grain plays alone for most of its quarter
+        // and fades into the next one at the end (raised-cosine shape,
+        // smoothstep). A layer takes its new random delay when the grain
+        // before it starts, long after it went silent.
+        float ginc[kLines];
+        for(int i = 0; i < kLines; i++)
+            ginc[i] = 0.25f * kGrainDetune[i] / period_;
+        // Fade length as a share of the grain.
+        const float fade     = Clamp(kGrainFadeSec * sr_ / period_, 0.02f, 1.f);
+        const float inv_fade = 1.f / fade;
+        const float hold     = 1.f - fade;
+        float       spread      = grain_start;
+        const float spread_step = (grain_ - grain_start) * inv_n;
+        for(size_t s = 0; s < n; s++)
+        {
+            cyc += cyc_step;
+            spread += spread_step;
+            ModFrame& f = out[s];
+            for(int i = 0; i < kLines; i++)
+            {
+                float cy = 0.f;
+                if(cyc != 0.f)
+                {
+                    const float c = c_[i] * rot_c_[i] - s_[i] * rot_s_[i];
+                    s_[i]         = s_[i] * rot_c_[i] + c_[i] * rot_s_[i];
+                    c_[i]         = c;
+                    cy            = cyc * s_[i];
+                }
+                const float prev = gph_[i];
+                float       ph   = prev + ginc[i];
+                if(ph >= 1.f)
+                    ph -= 1.f;
+                const float q4 = 4.f * ph;
+                const int   q  = static_cast<int>(q4) & 3;
+                if(q != (static_cast<int>(4.f * prev) & 3))
+                    grand_[i][(q + 1) & 3] = 0.5f * NextRandom();
+                gph_[i] = ph;
+
+                const float u = q4 - static_cast<float>(q);
+                float       x = (u - hold) * inv_fade;
+                x             = x > 0.f ? x : 0.f;
+                const float wn = x * x * (3.f - 2.f * x);
+                for(int k = 0; k < kGrainLayers; k++)
+                    f.w[i][k] = 0.f;
+                f.w[i][q]           = 1.f - wn;
+                f.w[i][(q + 1) & 3] = wn;
+                for(int k = 0; k < kGrainLayers; k++)
+                    f.off[i][k] = cy + spread * grand_[i][k];
+            }
+        }
+        const ModFrame& last = out[n - 1];
+        float           pos  = 0.f;
+        for(int k = 0; k < kGrainLayers; k++)
+            pos += last.w[0][k] * grand_[0][k];
+        sig0_ = Clamp(2.f * pos, -1.f, 1.f);
     }
 
     // Keep the phasors on the unit circle (first-order 1/sqrt correction).
@@ -196,10 +222,8 @@ bool Modulator::Process(size_t n, const ModTargets& t, float (*out)[kLines])
         s_[i] *= g;
     }
 
-    const float a0 = amp_cyc_[0] + amp_rnd_[0];
-    sig0_          = a0 > 1e-6f ? Clamp(out[n - 1][0] / a0, -1.f, 1.f) : 0.f;
     advance_led();
-    return true;
+    return grains ? ModMode::kGrains : ModMode::kSingle;
 }
 
 bool Shimmer::Init(Arena& arena, float sample_rate)
