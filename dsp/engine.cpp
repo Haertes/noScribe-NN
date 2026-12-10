@@ -59,6 +59,8 @@ bool Engine::Init(float sample_rate, float* memory, size_t memory_floats)
     in_lp_[0] = in_lp_[1] = 0.f;
     limiter_.Init(sample_rate, params::kLimThreshold, params::kLimAttackMs, params::kLimReleaseMs);
     limiter_.Reset();
+    leveler_.Init(sample_rate, params::kLevThresholdDb, params::kLevRatio, params::kLevKneeDb,
+                  params::kLevDetectMs, params::kLevAttackMs, params::kLevReleaseMs);
     first_    = true;
     clearing_ = false;
     fade_     = 1.f;
@@ -164,6 +166,10 @@ void Engine::ProcessChunk(const float*    in_l,
     {
         const float w = 1.f - (1.f - ch.hold_warmth) * params::HoldWeight(decay);
         ft.curve      = {ch.knee, ch.ceil, w * ch.c3};
+        // Near the hold plateau and in bloom the loop lowpass never opens
+        // fully with Warm or Drive (see CharacterCurve::lp_floor); quieter,
+        // decaying tails stay exactly like Soft.
+        ft.damp_pole = std::fmax(ft.damp_pole, ch.lp_floor * params::LosslessWeight(decay));
     }
     tele_.character = c.character < 0 ? 0 : (c.character > 2 ? 2 : c.character);
     tele_.mod_kind   = ma.shimmer > 0.f ? 3 : (ma.grain > 0.f ? 2 : (ma.cyclic > 0.f ? 1 : 0));
@@ -216,6 +222,7 @@ void Engine::ProcessChunk(const float*    in_l,
             fade_     = 0.f;
             wet_ramp_.Reset(0.f);
             er_ramp_.Reset(0.f);
+            leveler_.Reset();
         }
         float pk_l = 0.f, pk_r = 0.f;
         for(size_t s = 0; s < n; s++)
@@ -282,6 +289,7 @@ void Engine::ProcessChunk(const float*    in_l,
 
     float pk_l = 0.f, pk_r = 0.f;
     bool  ok   = IsFinite(fdn_.LoopRms());
+    leveler_.BeginBlock(n);
     for(size_t s = 0; s < n; s++)
     {
         const float dg = dry_ramp_.Next();
@@ -291,8 +299,10 @@ void Engine::ProcessChunk(const float*    in_l,
         const float th = tilt_hi_ramp_.Next();
         const float c_lo = tilt_clo_ramp_.Next();
         const float c_hi = tilt_chi_ramp_.Next();
-        const float wl = tilt_[0].Process(wg * wet_l_[s] + eg * er_l_[s], c_lo, c_hi, tl, th);
-        const float wr = tilt_[1].Process(wg * wet_r_[s] + eg * er_r_[s], c_lo, c_hi, tl, th);
+        float wl = tilt_[0].Process(wg * wet_l_[s] + eg * er_l_[s], c_lo, c_hi, tl, th);
+        float wr = tilt_[1].Process(wg * wet_r_[s] + eg * er_r_[s], c_lo, c_hi, tl, th);
+        if(leveler_on_)
+            leveler_.Process(wl, wr);
         float       ml = dg * in_l[s] + wl;
         float       mr = dg * in_r[s] + wr;
         limiter_.Process(ml, mr);

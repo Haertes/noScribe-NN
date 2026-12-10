@@ -3,6 +3,67 @@
 Zu jedem Entwicklungsschritt: welche Dateien anhören und worauf achten.
 Die Dateien erzeugt `build/desktop/aether_render` in `renders/`.
 
+## Feedback-Runde 2: Resonanzen, rauere Körner, Lautstärke
+
+Rückmeldung nach dem Paper-Abgleich: Die 4-Leitungs-Version klingt zum Teil
+sehr resonant; im Browser bleiben bei langem Decay einzelne hohe Töne
+stehen; die Körner dürften rauer sein; die Lautstärke ist zum Teil sehr
+krass.
+
+**Ursachen und Änderungen:**
+- **Stehende hohe Töne:** Eine Laufzeit mit Nachkommaanteil wird
+  interpoliert, und das kostet etwas Höhen, je nach Anteil zwischen 0 und
+  0,5 dB pro Umlauf bei 10 kHz. Jede Leitung verlor also anders viel. Im
+  Hold und bei langem Decay überlebten die Töne der verlustärmsten Leitung:
+  Nach 10 s ragten einzelne hohe Töne über 20 dB heraus, mit 4 wie mit
+  8 Leitungen. Jetzt rasten ruhende Laufzeiten mit höchstens 4 Samples pro
+  Sekunde auf ganze Samples ein (Tonhöhenänderung < 0,2 Cent). Alle
+  Leitungen verlieren gleich viel, eine Sanft-Hold-Fläche steht auch in den
+  Höhen unverändert.
+- **Gleichmäßiges Abklingen:** Die Verstärkung pro Umlauf richtet sich nach
+  der Länge jeder Leitung (wie bei Jot). Mit einer gemeinsamen Verstärkung
+  (Paper) klingen Moden der längsten Leitung länger.
+- **Diffusion bis 0,6** statt 0,8: Bei 0,8 klangen kleine Räume mit
+  4 Leitungen nach.
+- **Rauere Körner:** Blende 1,5 statt 4 ms, Kornlängen zufällig ½- bis
+  2-mal. Das Knistern an den Kornwechseln ist im Mittel etwa 10 dB
+  lauter (bei schneller Speed 16 dB) und kommt unregelmäßig. Nebenbei hält der Hold mit Körnern
+  besser, weil seltener zwei Körner gleichzeitig klingen.
+- **Lautstärke:** Ein langsamer Pegelausgleich nur auf dem Hall (ab
+  −20 dBFS RMS, 3:1, Ansprechzeit 0,2 s, Rücklauf 2 s). Normale Fahnen
+  bleiben darunter und werden nicht angefasst. Bloom ist etwa 4–5 dB
+  leiser, Hold mit immer neuem Material wächst nicht mehr so weit. Die
+  Sättigung in der Schleife bleibt unverändert, Drive klingt also gleich.
+- **Warm und Drive im Hold:** Weil die Schleife jetzt in den Höhen
+  verlustfrei ist, gewann bei Warm nach etwa 12 s ein einzelner Ton
+  (794 Hz mit ungeraden Obertönen) und schluckte die Fläche. Wie im Paper
+  beschrieben, gleicht jetzt ein ganz leichter Tiefpass die Obertöne aus:
+  Er bleibt bei Warm und Drive im Hold und Bloom aktiv, auch mit Absorb
+  links. Die Fläche dunkelt dadurch langsam ab, statt zu kippen.
+
+**Messwerte (vorher → jetzt):**
+
+| Messung | vorher | jetzt |
+|---|---|---|
+| Hold, Spitzen in den Höhen nach 10 s (Größe 0,6 / 0,85) | 25 / 22 dB | 9 / 5 dB |
+| Hold, Höhen bei 6 kHz in 10 s | −4 bis −9 dB | ±0 dB |
+| Nachklingen einzelner Frequenzen (Mittel über 12 Räume) | 1,45× | 1,30× |
+| dasselbe mit voller Diffusion, kleiner Raum (Größe 0,25) | 1,75× | 1,4× |
+| Knistern an den Kornwechseln (schnelle Speed) | −41 dB | −25 dB |
+| Hold mit tiefen Körnern, schlechtester Fall in 10 s | −7,2 dB | −3,3 dB |
+| Bloom mit wiederholtem Akkord | −13 dBFS | −18 dBFS |
+| Bloom mit Drive | −11 dBFS | −17 dBFS |
+| Flash | 105,7 KB | 109,2 KB |
+
+| Datei | Worauf achten |
+|---|---|
+| `NN_…__vorher_jetzt.mp3` | Je 10 s vorher, kurze Pause, 10 s jetzt. |
+| `04_kleiner_raum_diffus_clap…` | Kleiner Raum, volle Diffusion: weniger Nachklingen? |
+| `05_hold_absorb_links_akkord…` | Hold wie im Browser (Absorb links): Vorher dünnen die Höhen aus und einzelne Töne bleiben stehen, jetzt steht die Fläche. |
+| `06_hold_warm_akkord…` | Warm im Hold: lebt die Fläche, ohne zu kippen? |
+| `07_…`, `08_koerner_schnell_tief_melodie…` | Rau genug? Zu knisternd? |
+| `09_heaven_bloom_akkord…`, `10_hall_tilt_rechts_akkord…` | Lautstärke jetzt im Rahmen? |
+
 ## Paper-Abgleich: alle Abweichungen vom Vorbild umgebaut
 
 Grundlage ist der Volltext des Papers zum Vorbild (ICMC 2015). Gewünscht

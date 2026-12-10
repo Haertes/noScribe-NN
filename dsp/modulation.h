@@ -14,8 +14,10 @@
 //    Speed), or the harmonics get noise sidebands (fast Speed). Speed is the
 //    grain rate (new grains per second and line).
 //    Unlike the inspiration's four fully overlapping raised-cosine layers, a
-//    grain plays alone and only fades into the next one over 4 ms (raised
-//    cosine; at fast rates the fades fill the grain). The weights always sum
+//    grain plays alone and only fades into the next one over 1.5 ms (raised
+//    cosine, at least 2 % of the grain): every change leaves a little grit.
+//    Grain lengths vary at random between 1/2 and 2x the nominal one, so the
+//    changes come irregularly (noisy, not buzzing). The weights always sum
 //    to 1 (passive). Where grains read unrelated audio (deep settings, high
 //    frequencies) their sum is weaker than each of them: four overlapping
 //    grains lose ~4 dB per pass there, which kills a held tail within
@@ -96,6 +98,7 @@ class Modulator
     // Grains: one phase per line, four layers in turn, each with its own
     // random delay.
     float    gph_[kLines] = {};
+    float    gjit_[kLines] = {}; // clock speed of the current grain (length jitter)
     float    grand_[kLines][kGrainLayers] = {};
     // Base period (samples) and the two depths, all gliding.
     float    period_ = 6857.f;

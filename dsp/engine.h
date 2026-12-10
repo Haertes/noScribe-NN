@@ -80,6 +80,8 @@ class Engine
 
     // Test hook: choose the delay-line interpolation (see Fdn::Interp).
     void SetInterpolation(Fdn::Interp mode) { fdn_.SetInterpolation(mode); }
+    // Test hook: bypass the wet leveller (to measure the loop itself).
+    void SetLeveler(bool on) { leveler_on_ = on; }
 
     // Test hook: run the loop saturator without oversampling.
     void SetOversampling(bool on) { fdn_.SetOversampling(on); }
@@ -124,6 +126,8 @@ class Engine
     Ramp            tilt_chi_ramp_;
     TiltEq          tilt_[2];
     OutputLimiter   limiter_;
+    WetLeveler      leveler_;
+    bool            leveler_on_ = true;
     DcBlocker       in_dc_[2];
     float           in_lp_[2]   = {0.f, 0.f}; // input bandwidth (one pole)
     float           in_lp_coeff_ = 1.f;

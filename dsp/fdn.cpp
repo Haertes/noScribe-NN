@@ -27,6 +27,25 @@ constexpr float kFadeSplit = 0.6f;
 // at every block edge; a one-pole per sample makes the speed continuous
 // (lag 16 samples).
 constexpr float kLenSmooth = 1.f / 16.f;
+// Whole-sample snapping: a fractional read loses a little treble, and how
+// much depends on the fraction, so each loop would lose its own amount per
+// pass. In a long tail or on hold the least damped modes then outlive the
+// rest and stand out as single high tones. Every static loop and allpass
+// delay therefore drifts to the nearest whole sample (all reads then share
+// the same fraction, 1 - the oversampler's 0.19 samples, and lose the same).
+// The drift is at most kSnapRate samples per second: a pitch change of
+// < 0.2 cent, far below hearing, and it never fights a Size glide.
+constexpr float kSnapRate = 4.f;
+
+// Offset (|o| <= 1) that puts `d + o` on a whole sample, as close to the
+// current offset as possible.
+inline float SnapTarget(float d, float o)
+{
+    float r = std::round(d + o) - d;
+    if(r > 1.f || r < -1.f)
+        r = std::round(d) - d;
+    return r;
+}
 
 #if AETHER_FDN_LINES == 4
 constexpr float kRatioTable[4]  = {0.678934f, 0.88386f, 1.148534f, 1.288673f};
@@ -139,6 +158,8 @@ void Fdn::ResetState()
         dc_[i].Reset();
         lp_[i]    = 0.f;
         fade_lp_[i] = 0.f;
+        snap_[i]    = 0.f;
+        snap_ap_[i] = 0.f;
         m2_[i] = 0.f;
         m4_[i] = 0.f;
     }
@@ -185,15 +206,36 @@ void Fdn::Process(const float*      in_l,
     if(mod == nullptr)
         mode = ModMode::kOff;
 
-    // One gain per pass for every line, set for the mean length.
-    const float gain_end = std::pow(10.f, t.db * t.mean_length * 0.05f);
+    // Gain per line, scaled with its length: every loop loses the same per
+    // second, so all modes of the network decay alike (with one gain for all
+    // lines, modes living mostly in the longest line ring on). `t.db` is per
+    // sample, so the mean loop has the nominal decay. The lowpass is the same
+    // for every line, like the inspiration's (scaling it too made no
+    // audible difference and cost bass on a damped hold).
     const float pole_end = Clamp(t.damp_pole, 0.f, 0.999f);
+    float       gain_end[kLines], snap_end[kLines], snap_ap_end[kLines];
+    // The 2x oversampler delays the loop by ~3 samples; the lines are read
+    // that much earlier so every loop keeps its length.
+    const float os_delay = oversampling_ ? kOversamplingDelay : 0.f;
+    for(int i = 0; i < kLines; i++)
+    {
+        gain_end[i]  = std::pow(10.f, t.db * t.mean_length * kRatios[i] * 0.05f);
+        const float total = kRatios[i] * t.mean_length;
+        const float ap    = std::fmin(kApShare[i] * total, ap_max_[i]);
+        snap_end[i]       = SnapTarget(total - ap - os_delay, first_block_ ? 0.f : snap_[i]);
+        snap_ap_end[i]    = SnapTarget(ap, first_block_ ? 0.f : snap_ap_[i]);
+    }
     if(first_block_)
     {
         mean_len_     = t.mean_length;
         len_s_        = t.mean_length;
-        gain_         = gain_end;
         pole_         = pole_end;
+        for(int i = 0; i < kLines; i++)
+        {
+            gain_[i]    = gain_end[i];
+            snap_[i]    = snap_end[i];
+            snap_ap_[i] = snap_ap_end[i];
+        }
         ap_gain_      = t.ap_gain;
         shimmer_gain_ = t.shimmer;
         curve_from_ = curve_to_ = t.curve;
@@ -203,8 +245,15 @@ void Fdn::Process(const float*      in_l,
 
     const float inv_n     = 1.f / static_cast<float>(n);
     const float len_step  = (t.mean_length - mean_len_) * inv_n;
-    const float gain_step = (gain_end - gain_) * inv_n;
+    const float snap_max  = kSnapRate * static_cast<float>(n) / sr_;
     const float pole_step = (pole_end - pole_) * inv_n;
+    float gain_step[kLines], snap_step[kLines], snap_ap_step[kLines];
+    for(int i = 0; i < kLines; i++)
+    {
+        gain_step[i]    = (gain_end[i] - gain_[i]) * inv_n;
+        snap_step[i]    = Clamp(snap_end[i] - snap_[i], -snap_max, snap_max) * inv_n;
+        snap_ap_step[i] = Clamp(snap_ap_end[i] - snap_ap_[i], -snap_max, snap_max) * inv_n;
+    }
     const float ap_step   = (t.ap_gain - ap_gain_) * inv_n;
     const float sh_step   = (t.shimmer - shimmer_gain_) * inv_n;
     const bool  shimmer_on = t.shimmer > 0.f || shimmer_gain_ > 0.f;
@@ -244,9 +293,6 @@ void Fdn::Process(const float*      in_l,
         fade_c_[i]     = c;
     }
     first_fade_ = false;
-    // The 2x oversampler delays the loop by ~3 samples; the lines are read
-    // that much earlier so every loop keeps its length.
-    const float os_delay = oversampling_ ? kOversamplingDelay : 0.f;
     const float rd_max   = static_cast<float>(kLineSize) - 4.f;
 
     // Shrink speed of the longest line: closes the line lowpass (see above).
@@ -254,7 +300,6 @@ void Fdn::Process(const float*      in_l,
     const float glide_pole = kGlidePoleMax * shrink;
 
     float len     = mean_len_;
-    float gain    = gain_;
     float pole    = pole_;
     float ap_gain = ap_gain_;
     float sh_gain = shimmer_gain_;
@@ -264,7 +309,6 @@ void Fdn::Process(const float*      in_l,
     {
         len += len_step;
         len_s_ += kLenSmooth * (len - len_s_);
-        gain += gain_step;
         pole += pole_step;
         ap_gain += ap_step;
         sh_gain += sh_step;
@@ -273,10 +317,13 @@ void Fdn::Process(const float*      in_l,
         float ap_len[kLines], line_len[kLines];
         for(int i = 0; i < kLines; i++)
         {
-            const float total = kRatios[i] * len_s_;
-            const float ap    = kApShare[i] * total;
-            ap_len[i]         = ap < ap_max_[i] ? ap : ap_max_[i];
-            line_len[i]       = total - ap_len[i];
+            gain_[i] += gain_step[i];
+            snap_[i] += snap_step[i];
+            snap_ap_[i] += snap_ap_step[i];
+            const float total  = kRatios[i] * len_s_;
+            const float ap_raw = std::fmin(kApShare[i] * total, ap_max_[i]);
+            ap_len[i]          = ap_raw + snap_ap_[i];
+            line_len[i]        = total - ap_raw + snap_[i];
         }
 
         float y[kLines];
@@ -344,12 +391,11 @@ void Fdn::Process(const float*      in_l,
             curve_mix_ = curve_mix_ + curve_inc_ < 1.f ? curve_mix_ + curve_inc_ : 1.f;
             curve      = LerpCurve(curve_from_, curve_to_, curve_mix_);
         }
-        const float p  = pole > glide_pole ? pole : glide_pole;
-        const float lg = agc * gain;
+        const float p = pole > glide_pole ? pole : glide_pole;
         for(int i = 0; i < kLines; i++)
         {
             lp_[i] += (1.f - p) * (y[i] - lp_[i]);
-            const float u  = lg * lp_[i];
+            const float u  = agc * gain_[i] * lp_[i];
             const float u2 = u * u;
             s2[i] += u2;
             s4[i] += u2 * u2;
@@ -381,7 +427,10 @@ void Fdn::Process(const float*      in_l,
     }
 
     mean_len_     = t.mean_length;
-    gain_         = gain_end;
+    for(int i = 0; i < kLines; i++)
+    {
+        gain_[i] = gain_end[i]; // exact block-end values (no drift)
+    }
     pole_         = pole_end;
     ap_gain_      = t.ap_gain;
     shimmer_gain_ = t.shimmer;

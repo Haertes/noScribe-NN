@@ -17,10 +17,11 @@ ohne Modi.
 >   `firmware/common/hw_map.h`;
 > - der Feinschliff nach Hörtests. Eingearbeitet sind die erste Hörrunde
 >   (Speed-Regler, Mix-Schalter, mehr Korn und Wärme) und der Abgleich mit
->   dem Paper zum Vorbild: 4 Leitungen, Tiefpass-Dämpfung, Diffusion bis 0,8,
+>   dem Paper zum Vorbild: 4 Leitungen, Tiefpass-Dämpfung, Diffusion (jetzt bis 0,6),
 >   Chebyshev-Sättigung, Bloom bis 1,25, Körner-Modulation, schnelle CV,
->   Tilt ±24 dB (siehe [docs/listening-guide.md](docs/listening-guide.md),
->   „Paper-Abgleich“).
+>   Tilt ±24 dB, und die zweite Hörrunde: keine stehenden hohen Töne mehr,
+>   rauere Körner, gezähmte Lautstärke (siehe
+>   [docs/listening-guide.md](docs/listening-guide.md)).
 
 ## Inspiration
 
@@ -79,7 +80,7 @@ Weg).
 - **Darüber bis Rechtsanschlag:** **Bloom**. Die Schleife verstärkt (bis
   ×1,25 pro Umlauf, wie beim Vorbild), der Hall schwillt an und kippt in
   einen Drone. Eine Regelung und die Sättigung (siehe Charakter) halten ihn
-  begrenzt.
+  begrenzt, ein Pegelausgleich hält ihn bei etwa −20 dBFS.
 - Decay folgt CV schnell (einige hundert Hz): Hüllkurven und Gates können
   den Hall einfrieren oder in den Bloom schieben.
 - **Klang:** Absorb und Charakter färben den Drone. Über Size gleitet seine
@@ -87,16 +88,17 @@ Weg).
 
 **Absorb: Diffusion, dann Dämpfung.**
 - **7 bis 10 Uhr:** Die Diffusion steigt: Allpässe vor jeder Leitung (alle
-  kürzer als 15 ms) gehen von 0 auf 0,8, wie beim Vorbild. Links hört man
-  einzelne, klare Echos; bei 10 Uhr ist der Einsatz dicht und weich. Es
-  gibt keine Dämpfung. Volle Diffusion lässt kleine Räume etwas mehr
-  nachklingen (siehe Hörleitfaden).
+  kürzer als 15 ms) gehen von 0 auf 0,6 (das Vorbild geht bis 0,8, das
+  ließ kleine Räume mit 4 Leitungen nachklingen). Links hört man einzelne,
+  klare Echos; bei 10 Uhr ist der Einsatz dicht und weich. Es gibt keine
+  Dämpfung.
 - **10 bis 5 Uhr:** Die Dämpfung steigt. Ein einfacher Tiefpass in jeder
   Leitung, für alle gleich, schließt von 16 kHz auf 1,2 kHz. Die Höhen
   klingen schneller ab, und der ganze Hall wird um bis zu ein Viertel
   kürzer.
-- **Ganz links** ist der Tiefpass aus. Der Eingang des Halls ist ab 10 kHz
-  sanft begrenzt, das trockene Signal bleibt unberührt.
+- **Ganz links** ist der Tiefpass aus (außer bei Warm und Drive im Hold,
+  siehe Charakter). Der Eingang des Halls ist ab 10 kHz sanft begrenzt, das
+  trockene Signal bleibt unberührt.
 - **Auch Hold und Bloom** dunkeln mit Dämpfung über die Zeit ab. Ganz
   rechts klingen im Hold sogar die Tiefen langsam aus.
 - Absorb folgt CV schnell. Die Diffusion gleitet dabei in etwa 10 ms, die
@@ -115,8 +117,9 @@ Weg).
   −12 dB), wie beim Vorbild.
 - Beide Kuhschwanzfilter erreichen ihre halbe Wirkung immer bei derselben
   Frequenz (250 Hz bzw. 2,5 kHz), egal ob sie anheben oder absenken.
-- Es gibt keinen Lautheitsausgleich: Ganz rechts wird der Hall deutlich
-  lauter, der Limiter fängt die Spitzen.
+- Es gibt keinen Lautheitsausgleich: Ganz rechts wird der Hall lauter. Ein
+  langsamer Pegelausgleich auf dem Hall hält laute Flächen bei etwa
+  −20 dBFS, der Limiter fängt die Spitzen.
 
 **Depth: Modulation der Leitungslängen, bipolar.**
 - **12 Uhr ± ein Hauch:** aus.
@@ -129,9 +132,11 @@ Weg).
   Tiefe deshalb automatisch kleiner, sonst zerfiele der Hall in Audio-FM.
 - **Nach rechts: Körner.** Jede Leitung wird aus einer Folge von Körnern
   gelesen. Jedes Korn wählt eine zufällige, feste Verzögerung innerhalb der
-  Tiefe, es gibt also weder Chorus noch Doppler. Langsam ändert der Raum von
-  Korn zu Korn Größe und Form, schnell bekommen die Töne Rauschseitenbänder
-  und ein eigenes, raues Korn.
+  Tiefe, es gibt also weder Chorus noch Doppler. Die Körner sind
+  unregelmäßig lang (½- bis 2-mal) und wechseln mit einer kurzen Blende von
+  1,5 ms: Jeder Wechsel hinterlässt ein leises Knistern. Langsam ändert der
+  Raum von Korn zu Korn Größe und Form, schnell knistert es und die Töne
+  bekommen Rauschseitenbänder.
 - **Ab etwa 4 Uhr** kommt der **Shimmer** dazu, eine Oktave nach oben in
   der Rückkopplung. Bis zum Rechtsanschlag wächst er zu einer steigenden
   Kaskade aus Oktaven.
@@ -161,6 +166,9 @@ Weg).
 - **65 %:** Hall vorne, das Signal ist noch klar zu hören.
 - **100 %:** nur Hall, für einen Mixer-Send oder für Reverse-Effekte.
 - Umschalten blendet über, es knackt nicht.
+- Vor dem Mix gleicht ein langsamer Pegelausgleich nur den Hall aus: Ab
+  etwa −20 dBFS RMS wird er sanft leiser (3:1), normale Fahnen bleiben
+  unberührt.
 - Dahinter sitzt ein Stereo-Limiter ab −2 dBFS. Er hält den Ausgang unter
   −0,5 dBFS, auch bei Bloom und Drive.
 - Die Schalterrichtung (welche Stellung oben ist) ist noch vorläufig und
@@ -176,14 +184,19 @@ Weg).
   obertonfreie Regelung hält den Pegel. Hold bleibt sauber stehen. Für
   klare Räume und reine Drones.
 - **Warm:** deutlich mehr Färbung (um −35 dB). Im Hold bleibt die Hälfte
-  davon erhalten: Die Fläche färbt sich. Für Pads und Dub.
+  davon erhalten: Die Fläche färbt sich und dunkelt langsam ab. Für Pads
+  und Dub.
 - **Drive:** kräftige Sättigung (um −30 dB, laute Fahnen und Bloom
   deutlich mehr). Drones knurren und verdichten sich. Laute Holds sacken
   langsam in die Sättigung ab, wie bei Band.
 - **Hold und Wärme:** Je näher Decay am Hold steht, desto weniger
   Wärmekurve wirkt. Sonst würde sie über tausende Umläufe einzelne Töne
   bevorzugen und die Fläche zerfiele. Bei Sanft verschwindet sie im Hold
-  ganz, bei Warm bleiben 50 %, bei Drive 70 %.
+  ganz, bei Warm bleiben 50 %, bei Drive 70 %. Damit die Obertöne der Kurve
+  nicht doch einen Ton gewinnen lassen, bleibt bei Warm und Drive im Hold
+  und Bloom ein ganz leichter Tiefpass aktiv, auch mit Absorb links (wie
+  beim Vorbild gleichen die Tiefpässe die Obertöne aus). Sanft-Holds
+  stehen dagegen auch in den Höhen unverändert.
 - **Technik:** Wärmekurve und Sättigung rechnen mit doppelter Abtastrate,
   damit hohe Töne nicht in die Schleife zurückfalten. Umschalten gleitet in
   30 ms.
@@ -282,14 +295,15 @@ Weitere Tricks:
 
 | | |
 |---|---|
-| Algorithmus | Feedback-Delay-Netzwerk mit 4 Leitungen und Hadamard-Matrix (wie das Vorbild; 8 Leitungen als Vergleichs-Build), Allpass-Diffusion vor jeder Leitung, Tiefpass pro Leitung, Eingangsdiffusor, 12 frühe Reflexionen |
+| Algorithmus | Feedback-Delay-Netzwerk mit 4 Leitungen und Hadamard-Matrix (wie das Vorbild; 8 Leitungen als Vergleichs-Build), Verstärkung pro Leitung nach ihrer Länge, ruhende Laufzeiten auf ganze Samples eingerastet, Allpass-Diffusion vor jeder Leitung, Tiefpass pro Leitung, Eingangsdiffusor, 12 frühe Reflexionen |
 | Abtastrate, Format | 48 kHz, 32-Bit-Gleitkomma, Stereo |
 | Interpolation | 4-Punkt-Hermite in der Schleife (unter Modulation leicht weicher als Lagrange, gewollt) |
 | Sättigung | symmetrische Chebyshev-Wärmekurve und Sättiger mit 2× Oversampling (eigener IIR-Halbband, Spiegel < −99 dB) |
 | Nachhall | 0,15 s bis unendlich; Hold bei Decay ≈ 4 Uhr, Bloom darüber |
 | Latenz trocken | keine zusätzliche (Codec-Latenz der Hardware) |
 | Steuerrate | 2 kHz (Blöcke à 24 Samples), Werte pro Sample interpoliert; Size, Pre-Delay, Decay und Absorb mit Ausreißerfilter (Median aus 3) und Glättung, die beim Bewegen bis 400 Hz aufmacht |
-| Speicher | 1,3 MB im SDRAM, ~106 KB Flash (von 128 KB) |
+| Pegel | langsamer Pegelausgleich auf dem Hall (ab −20 dBFS RMS, 3:1), Limiter am Ausgang (−2 dBFS) |
+| Speicher | 1,3 MB im SDRAM, ~109 KB Flash (von 128 KB) |
 | Prozessorlast | geschätzt 35–55 % bei 480 MHz, siehe unten |
 | Sicherheit | NaN/Inf-Erkennung pro Block mit Neustart des Halls, Denormal-Schutz, DC-Blocker in Ein- und Rückkopplungsweg, Stereo-Limiter |
 

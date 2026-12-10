@@ -566,12 +566,31 @@ void TestRinging()
         std::printf("  size %.1f: p99 %.2f / %.2f / %.2f (absorb 0 / 0.3 / 0.6), bins > 1.3x %.1f / %.1f / %.1f %%\n",
                     s, r[0].p99, r[1].p99, r[2].p99, 100 * r[0].share_over_1_3,
                     100 * r[1].share_over_1_3, 100 * r[2].share_over_1_3);
-        // Four lines (like the inspiration) and allpass gains up to 0.8 ring
-        // more in small rooms than the former eight-line network (p99 1.3,
-        // < 4 %); this bounds it, the ears decide (see README).
-        ok = ok && r[1].p99 < 1.8 && r[1].share_over_1_3 < 0.12;
+        // Four lines (like the inspiration) ring more in small rooms than
+        // eight; whole-sample snapping, gains scaled per line and allpasses
+        // up to 0.6 bring it back to the former eight-line values.
+        ok = ok && r[1].p99 < 1.6 && r[1].share_over_1_3 < 0.08;
     }
-    Check(ok, "full diffusion: p99 < 1.8, < 12 % of bins > 1.3x");
+    Check(ok, "full diffusion: p99 < 1.6, < 8 % of bins > 1.3x");
+
+    // On hold every loop must be equally lossless (fdn.cpp, whole-sample
+    // snapping): otherwise the treble collapses into a few standing tones
+    // within seconds (peakiness +16 dB, 6 kHz band -9 dB in 10 s before).
+    bool hold_ok = true;
+    for(float s : {0.6f, 0.85f})
+    {
+        auto       box = MakeEngine(kSr);
+        const auto out = Run(*box.engine, MakeWhiteNoise(kSr, 0.3f, -20.f, 7).audio, Frames(13),
+                             Static(WetOnly(s, 0.91f, 0.3f)), kSr);
+        const double p1 = TailPeakinessDb(out.l, kSr, Frames(1), Frames(3), 2000.0, 16000.0);
+        const double p2 = TailPeakinessDb(out.l, kSr, Frames(11), Frames(13), 2000.0, 16000.0);
+        const auto   b6 = BandPass(out, kSr, 6000.0);
+        const double ch = ToDb(Rms(b6.l, Frames(11), Frames(13)) / Rms(b6.l, Frames(1), Frames(3)));
+        std::printf("  hold size %.2f: treble peakiness 1-3 s %.1f dB, 11-13 s %.1f dB, 6 kHz %+.1f dB\n", s, p1,
+                    p2, ch);
+        hold_ok = hold_ok && p2 < p1 + 2.0 && std::fabs(ch) < 2.0;
+    }
+    Check(hold_ok, "hold: treble stays as even as at the start (+2 dB), 6 kHz band within 2 dB over 10 s");
 }
 
 // Pre-Delay: the wet onset follows the curve, the dry path is never delayed,
@@ -705,6 +724,34 @@ void TestTilt()
 // works, never above the ceiling.
 void TestLimiter()
 {
+    {
+        // Wet leveller: drones and tails fed again and again are held near
+        // -20 dBFS RMS; ordinary tails are not touched.
+        std::printf("Wet leveller: repeated chord (every 4 s)\n");
+        const auto chord = MakeChordStab(kSr).audio;
+        StereoBuffer in;
+        in.Resize(Frames(16));
+        for(int k = 0; k < 4; k++)
+            for(size_t i = 0; i < chord.Frames(); i++)
+            {
+                in.l[Frames(4.0 * k) + i] += chord.l[i];
+                in.r[Frames(4.0 * k) + i] += chord.r[i];
+            }
+        auto level = [&](float size, float decay, bool on) {
+            auto box = MakeEngine(kSr);
+            box.engine->SetLeveler(on);
+            const auto   out = Run(*box.engine, in, Frames(16), Static(WetOnly(size, decay)), kSr);
+            const double l = Rms(out.l, Frames(12), Frames(16)), r = Rms(out.r, Frames(12), Frames(16));
+            return ToDb(std::sqrt(0.5 * (l * l + r * r)));
+        };
+        const double hall_on = level(0.8f, 0.7f, true), hall_off = level(0.8f, 0.7f, false);
+        const double bloom_on = level(0.85f, 1.f, true), bloom_off = level(0.85f, 1.f, false);
+        char msg[192];
+        std::snprintf(msg, sizeof msg,
+                      "hall %.1f dBFS (%+.2f dB by the leveller, |.| < 0.3); bloom %.1f -> %.1f dBFS (< -16)",
+                      hall_on, hall_on - hall_off, bloom_off, bloom_on);
+        Check(std::fabs(hall_on - hall_off) < 0.3 && bloom_on < -16.0 && bloom_on < bloom_off - 3.0, msg);
+    }
     std::printf("Output limiter (dry path, Mix 0)\n");
     auto run = [&](float amp_l, float amp_r) {
         StereoBuffer in;
@@ -1071,8 +1118,11 @@ void TestModulation()
             std::printf("    size %.1f: %5.1f / %4.1f / %4.1f / %4.1f / %4.1f\n", s, p[0], p[1], p[2], p[3], p[4]);
             // Below 2 dB the averaged spectrum is as smooth as noise (white
             // noise reads ~1.1 dB): no peaks to judge there.
+            // Slow grains keep one fractional delay per line for seconds,
+            // which costs a little of the whole-sample snapping's evenness
+            // (fdn.cpp): they may add up to 1 dB.
             for(int k = 1; k < 5; k++)
-                better = better && (p[k] <= p[0] + 0.3 || p[k] < 2.5);
+                better = better && (p[k] <= p[0] + (k == 3 ? 1.0 : 0.3) || p[k] < 2.5);
             // Up to size 0.6 the plain tail is peaky; medium modulation must
             // smooth it by > 1.5 dB or down to < 3 dB (nearly noise-like).
             // Slow grains keep each delay for seconds: they change the room
@@ -1698,10 +1748,34 @@ void TestCharacter()
                 std::snprintf(msg, sizeof msg,
                               "%s: loud burst on hold, %+.1f dB after 6 s (> %.0f), %+.2f dB in the next 4 s (< %.1f)",
                               kCharName[ch], ToDb(r2 / r1), ch == 2 ? -5.0 : -4.0, ToDb(r3 / r2),
-                              ch == 2 ? 1.5 : 1.0);
-                // Drive: a loud hold sinks slowly into the saturation (like tape).
-                Check(ToDb(r2 / r1) > (ch == 2 ? -5.0 : -4.0) && std::fabs(ToDb(r3 / r2)) < (ch == 2 ? 1.5 : 1.0),
+                              ch == 0 ? 1.0 : 2.0);
+                // Warm and Drive: a loud hold sinks slowly into the saturation
+                // and the lowpass floor (like tape).
+                Check(ToDb(r2 / r1) > (ch == 2 ? -5.0 : -4.0) && std::fabs(ToDb(r3 / r2)) < (ch == 0 ? 1.0 : 2.0),
                       msg);
+            }
+            // Long loud hold (loop only, no leveller): with the cubic still
+            // active, one tone must not win and swallow the drone (it would
+            // drop by several dB within a second or two, then ring alone).
+            if(ch > 0)
+            {
+                auto box = MakeEngine(kSr);
+                box.engine->SetLeveler(false);
+                const auto burst = MakeWhiteNoise(kSr, 0.3f, -3.f, 11);
+                auto       c     = WetOnly(0.5f, 0.91f);
+                c.character      = ch;
+                const auto out   = Run(*box.engine, burst.audio, Frames(40), Static(c), kSr);
+                double     worst = 0.0; // after the first sink into the saturation
+                for(int t = 6; t + 2 < 40; t++)
+                {
+                    const double a = Rms(out.l, Frames(t), Frames(t + 1)) + Rms(out.r, Frames(t), Frames(t + 1));
+                    const double b = Rms(out.l, Frames(t + 2), Frames(t + 3)) + Rms(out.r, Frames(t + 2), Frames(t + 3));
+                    worst          = std::min(worst, ToDb(b / a));
+                }
+                char msg[160];
+                std::snprintf(msg, sizeof msg, "%s: 40 s loud hold, steepest drop after 6 s %.2f dB per 2 s (> -2)",
+                              kCharName[ch], worst);
+                Check(worst > -2.0 && AllFinite(out), msg);
             }
         }
         char msg[128];

@@ -154,4 +154,78 @@ class OutputLimiter
     float env_  = 0.f;
     float gain_ = 1.f;
 };
+// Slow leveller on the wet signal (after Tilt, before the mix). Long tails
+// fed again and again, held or blooming drones and a full Tilt boost can sit
+// 10 dB above the dry signal; above the threshold (soft knee) the wet level
+// rises only by 1 / ratio. Normal tails stay below it and are not touched.
+// Outside the loop, so the loop saturation (Warm, Drive) is unchanged.
+// The detector runs per sample; the gain is computed once per block and
+// ramped (no log per sample).
+class WetLeveler
+{
+  public:
+    void Init(float sample_rate, float threshold_db, float ratio, float knee_db, float detect_ms,
+              float attack_ms, float release_ms)
+    {
+        sr_      = sample_rate;
+        thr_db_  = threshold_db;
+        slope_   = 1.f - 1.f / ratio;
+        knee_db_ = knee_db;
+        det_     = 1.f - std::exp(-1.f / (0.001f * detect_ms * sample_rate));
+        att_ms_  = attack_ms;
+        rel_ms_  = release_ms;
+        Reset();
+    }
+
+    void Reset()
+    {
+        env_  = 0.f;
+        gain_ = 1.f;
+        step_ = 0.f;
+        g_s_  = 1.f;
+    }
+
+    // Once per block of n samples, before Process().
+    void BeginBlock(size_t n)
+    {
+        const float lvl  = 4.3429448f * std::log(env_ + 1e-12f); // 10 log10
+        const float over = lvl - thr_db_;
+        float       gr   = 0.f; // gain reduction in dB
+        if(over >= 0.5f * knee_db_)
+            gr = slope_ * over;
+        else if(over > -0.5f * knee_db_)
+        {
+            const float k = over + 0.5f * knee_db_;
+            gr            = slope_ * k * k / (2.f * knee_db_);
+        }
+        const float target = std::pow(10.f, -0.05f * gr);
+        const float ms     = target < g_s_ ? att_ms_ : rel_ms_;
+        const float a      = 1.f - std::exp(-static_cast<float>(n) / (0.001f * ms * sr_));
+        g_s_ += a * (target - g_s_);
+        step_ = (g_s_ - gain_) / static_cast<float>(n > 0 ? n : 1);
+    }
+
+    void Process(float& l, float& r)
+    {
+        env_ += det_ * (0.5f * (l * l + r * r) - env_);
+        gain_ += step_;
+        l *= gain_;
+        r *= gain_;
+    }
+
+    float Gain() const { return g_s_; }
+
+  private:
+    float sr_      = 48000.f;
+    float thr_db_  = -20.f;
+    float slope_   = 0.667f;
+    float knee_db_ = 6.f;
+    float det_     = 0.001f;
+    float att_ms_  = 200.f;
+    float rel_ms_  = 2000.f;
+    float env_     = 0.f;
+    float gain_    = 1.f; // per-sample ramp
+    float step_    = 0.f;
+    float g_s_     = 1.f; // block target (smoothed)
+};
 } // namespace aether

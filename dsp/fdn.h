@@ -13,13 +13,15 @@
 //   z_i = DcBlock(Sat(Warm(AGC * g * LP(y_i))))   bounded, 2x oversampled
 //   v   = Hadamard(z) / sqrt(N)                   orthonormal, lossless
 //   line_i.write(Allpass_i(v_i + b_i * input))    lossless
-// g and LP are the same for every line (like the inspiration): g is the
-// decay per pass (exactly 1 on the hold plateau, up to 1.25 in bloom), LP a
-// first-order lowpass (Absorb; exact bypass with no damping). Every line
-// carries the same power per sample and stores energy in proportion to its
-// length, so the network as a whole decays like one loop of the mean
-// length. Because the saturator output is bounded and everything after it
-// is lossless, the loop energy stays bounded for every loop gain.
+// g is the decay per pass (exactly 1 on the hold plateau, up to 1.25 in
+// bloom for the mean loop), LP a first-order lowpass (Absorb; exact bypass
+// with no damping), the same for every line like the inspiration's. Unlike
+// the inspiration, g scales with the line's length so every loop loses the
+// same per second and no mode outlives the others. Static delays snap to whole
+// samples (fdn.cpp, kSnapRate) so interpolation loses the same treble in
+// every loop: otherwise single high modes stand out on long tails and hold.
+// Because the saturator output is bounded and everything after it is
+// lossless, the loop energy stays bounded for every loop gain.
 //
 // Modulation (modulation.h) moves the read position by a share of the line's
 // delay: one read per line for the sine, up to two weighted reads (a grain
@@ -144,8 +146,10 @@ class Fdn
     float        fade_lp_[kLines]  = {};  // grain fades: lowpass split of the sum
     float        fade_c_[kLines]   = {};  // ... its coefficient (block start)
     bool         first_fade_       = true;
-    float        gain_             = 1.f;
-    float        pole_             = 0.f;
+    float        gain_[kLines]     = {};  // loop gain per pass, per line
+    float        pole_             = 0.f; // lowpass pole (all lines)
+    float        snap_[kLines]     = {};  // whole-sample offsets of the reads
+    float        snap_ap_[kLines]  = {};  // ... and of the allpasses
     float        ap_gain_          = 0.f;
     float        m2_[kLines]       = {};  // signal moments per loop (warmth)
     float        m4_[kLines]       = {};

@@ -166,7 +166,10 @@ inline float NominalT60(float decay, float mean_length, float sample_rate)
 // lowpass is an exact bypass; its corner then falls from ~16 kHz to
 // kDampMinHz (12:00 = ~4 kHz).
 constexpr float kDiffusionEnd    = 0.3f;   // 10:00 on the knob
-constexpr float kLoopApGainMax   = 0.8f;   // in-loop allpass at full diffusion
+// In-loop allpass at full diffusion. The inspiration goes to 0.8; with four
+// lines that rings in small rooms (single modes outlive their neighbours by
+// 1.7x), 0.6 keeps the density build-up and rings like the former 8 lines.
+constexpr float kLoopApGainMax   = 0.6f;
 constexpr float kInputApGainMax  = 0.7f;   // input diffuser at full diffusion
 constexpr float kDiffuserMaxMeanMs = 120.f; // input diffuser stops growing here
                                             // (longest stage ~14 ms, fused with the sound)
@@ -388,11 +391,18 @@ struct CharacterCurve
     float c3;            // level-neutral cubic
     float agc_scale;     // loop AGC threshold multiplier
     float hold_warmth;   // share of the cubic kept on the hold plateau
+    // Least loop lowpass pole on hold and in bloom. Like in the inspiration,
+    // the lowpass balances the harmonics the cubic adds; with Absorb fully
+    // left it would be off, and on a held drone one tone would then win over
+    // the others within seconds (its harmonics pile up instead of being
+    // absorbed). 0.01 loses < 0.2 dB per pass at the very top: the drone
+    // darkens slowly instead.
+    float lp_floor;
 };
 constexpr CharacterCurve kCharacter[3] = {
-    {0.6f, 1.0f, 0.7f, 1.0f, 0.f},   // Soft
-    {0.35f, 0.8f, 2.2f, 1.0f, 0.5f}, // Warm
-    {0.06f, 0.4f, 4.0f, 1.6f, 0.7f}, // Drive
+    {0.6f, 1.0f, 0.7f, 1.0f, 0.f, 0.f},     // Soft
+    {0.35f, 0.8f, 2.2f, 1.0f, 0.5f, 0.01f}, // Warm
+    {0.06f, 0.4f, 4.0f, 1.6f, 0.7f, 0.01f}, // Drive
 };
 
 // 1 on the hold plateau, 0 well below it and in full bloom, with short
@@ -402,6 +412,13 @@ inline float HoldWeight(float decay)
     const float up   = Clamp((decay - (kPlateauStart - 0.03f)) / 0.03f, 0.f, 1.f);
     const float down = Clamp((decay - kPlateauEnd) / 0.03f, 0.f, 1.f);
     return up * (1.f - down);
+}
+
+// 0 below the hold plateau, 1 from its start on (hold and bloom), with the
+// same short ramp (0.85..0.88) as HoldWeight.
+inline float LosslessWeight(float decay)
+{
+    return Clamp((decay - (kPlateauStart - 0.03f)) / 0.03f, 0.f, 1.f);
 }
 
 inline const CharacterCurve& Character(int c)
@@ -431,6 +448,14 @@ inline void EqualPowerMix(float mix, float& dry_gain, float& wet_gain)
 // Stereo-linked limiter from -2 dBFS, then a soft ceiling at -0.5 dBFS whose
 // knee (-1.4 dBFS) sits above the limiter threshold: it only shapes the
 // first millisecond of a sudden peak, steady loud signals stay clean.
+// Wet leveller (WetLeveler): loud tails, drones and Tilt boosts are held
+// near the threshold; ordinary tails stay below it.
+constexpr float kLevThresholdDb = -20.f; // wet RMS at the output
+constexpr float kLevRatio       = 3.f;
+constexpr float kLevKneeDb      = 6.f;
+constexpr float kLevDetectMs    = 100.f;
+constexpr float kLevAttackMs    = 200.f;
+constexpr float kLevReleaseMs   = 2000.f;
 constexpr float kLimThreshold = 0.794f; // -2 dBFS
 constexpr float kLimAttackMs  = 1.f;
 constexpr float kLimReleaseMs = 150.f;

@@ -58,8 +58,8 @@ Zitate aus Suchmaschinen verfügbar.
 |---|---|---|---|
 | Struktur | „4-delay feedback delay network“, „unitary feedback matrix … lossless“, „early reflections … as multiple taps in the delay network“ | 4 Leitungen, Hadamard-Matrix, 12 ER-Abgriffe (8 Leitungen als Vergleichs-Build) | passt |
 | Unendlich | „sustain indefinitely when the feedback gain is 1.0 … of importance to frozen or infinite reverb“ | Plateau mit genau 1,0 (Hold) | passt; das Plateau macht den Punkt 1,0 nur leicht treffbar |
-| Diffusion | „allpass filters are placed before each delay“, Verstärkung „0.0 to 0.8“, Längen teilerfremd, „kept under 15 milliseconds to maintain fusion“ | Allpass vor jeder Leitung, Verstärkung 0–0,8 (Absorb bis 10 Uhr), Längen teilerfremd und unter 15 ms | passt; kleine Räume klingen bei voller Diffusion etwas nach (siehe Hörleitfaden) |
-| Dämpfung | „first order low pass filters are placed in each delay branch. The filter frequencies (absorption) and the feedback gain (decay) are set uniformly for all branches“ | ein Tiefpass 1. Ordnung pro Leitung, 16 kHz → 1,2 kHz, für alle gleich; eine Verstärkung pro Umlauf für alle Leitungen | passt |
+| Diffusion | „allpass filters are placed before each delay“, Verstärkung „0.0 to 0.8“, Längen teilerfremd, „kept under 15 milliseconds to maintain fusion“ | Allpass vor jeder Leitung, Verstärkung 0–0,6 (Absorb bis 10 Uhr), Längen teilerfremd und unter 15 ms | Abweichung: 0,8 ließ kleine Räume mit 4 Leitungen nachklingen (Hörtest) |
+| Dämpfung | „first order low pass filters are placed in each delay branch. The filter frequencies (absorption) and the feedback gain (decay) are set uniformly for all branches“ | ein Tiefpass 1. Ordnung pro Leitung, 16 kHz → 1,2 kHz, für alle gleich; Verstärkung pro Leitung nach ihrer Länge; bei Warm und Drive im Hold ein leichter Mindest-Tiefpass | Tiefpass passt; Verstärkung abweichend (gleichmäßiges Abklingen) |
 | Size | Änderungen „as fast as 500Hz“, „football stadium“ bis „closet“, Leitungen und ER mit einem Parameter skaliert; schnell: „percussive effects“, „cymbal-like sounds“, Audiorate: FM | gemeinsame Skalierung; Steuerrate 2 kHz, Glättung öffnet beim Bewegen bis 400 Hz, Länge pro Sample geglättet | passt: schnelle Sprünge klingen perkussiv, Audiorate-CV ergibt FM bis einige hundert Hz |
 | Audiorate | „FM sidebands on the internal delay or absorption filters“ | Absorb-Dämpfung und Decay folgen CV bis einige hundert Hz; nur die Diffusion gleitet in etwa 10 ms | passt weitgehend |
 | Decay | „maximum gain of 1.25“ | bis 1,25 | passt |
@@ -79,8 +79,9 @@ Zitate aus Suchmaschinen verfügbar.
   Leistung (Σw² = 0,375). Im Hold verliert die Schleife damit etwa 4 dB pro
   Umlauf und stirbt. Ein breitbandiger oder auf die Tiefen beschränkter
   Ausgleich wurde instabil (Kammfilter-Spitzen, wachsende Tiefen). Lösung:
-  Die Körner laufen nacheinander, jedes klingt allein und blendet in 4 ms
-  ins nächste über. Nur in den Überblendungen werden die Höhen (über
+  Die Körner laufen nacheinander, jedes klingt allein und blendet in 1,5 ms
+  ins nächste über (anfangs 4 ms; seit der zweiten Hörrunde kürzer und mit
+  zufälligen Kornlängen, für mehr Knistern). Nur in den Überblendungen werden die Höhen (über
   0,6 / Streuzeit) leistungsrichtig angehoben, die Tiefen bleiben bei der
   Amplitudenblende.
 - **Tiefe Sinus-Modulation bei schneller Speed:** 100 % der Laufzeit bei
@@ -89,7 +90,15 @@ Zitate aus Suchmaschinen verfügbar.
   ist auf ±15 % begrenzt.
 - **Chebyshev-Polynom und Hold:** Eine nichtlineare Kurve in einer
   verlustfreien Schleife bevorzugt über tausende Umläufe einzelne Töne.
-  Deshalb blendet die Wärmekurve zum Hold hin teilweise aus.
+  Deshalb blendet die Wärmekurve zum Hold hin teilweise aus, und bei Warm
+  und Drive bleibt im Hold ein leichter Tiefpass aktiv, der die Obertöne
+  ausgleicht (so wie es das Paper für die Tiefpässe beschreibt).
+- **Interpolation:** Nachkommaanteile der Laufzeiten kosten je Leitung
+  unterschiedlich viel Höhen; im Hold blieben dadurch einzelne hohe Töne
+  stehen. Ruhende Laufzeiten rasten deshalb langsam auf ganze Samples ein.
+  Das Paper sagt zur Interpolation nichts.
+- **Lautstärke:** Ein langsamer Pegelausgleich auf dem Hall begrenzt Bloom,
+  Hold-Aufbau und Tilt-Anhebung (nicht im Paper).
 
 Nicht im Paper (2015) beschrieben: Shimmer (laut Handbuch später am Ende des
 ergodischen Wegs ergänzt), Interpolation, genaue Leitungslängen, Formel der
