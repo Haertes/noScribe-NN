@@ -117,7 +117,7 @@ footer{color:var(--muted);font-size:14px}
     <div class="krow big" id="kbig"></div>
     <div class="krow small" id="ksmall"></div>
     <div class="sw">
-      <div class="swbox"><div class="seg" role="radiogroup" aria-label="Mix" id="mixsw"><button role="radio" aria-checked="true" data-v="0">35 %</button><button role="radio" aria-checked="false" data-v="1">65 %</button><button role="radio" aria-checked="false" data-v="2">100 %</button></div>Mix (nass)<br><span class="tag" style="color:var(--silk2)">Panel: BND / LRP / JMP</span></div>
+      <div class="swbox"><div class="seg" role="radiogroup" aria-label="Pre-Delay" id="presw"><button role="radio" aria-checked="true" data-v="0">10 ms</button><button role="radio" aria-checked="false" data-v="1">50 ms</button><button role="radio" aria-checked="false" data-v="2">250 ms</button></div><span id="prename">Pre-Delay</span><br><span class="tag" style="color:var(--silk2)">Panel: BND / LRP / JMP</span></div>
       <div class="swbox"><div class="seg" role="radiogroup" aria-label="Charakter" id="char"><button role="radio" aria-checked="true" data-v="0">Sanft</button><button role="radio" aria-checked="false" data-v="1">Warm</button><button role="radio" aria-checked="false" data-v="2">Drive</button></div>Charakter<br><span class="tag" style="color:var(--silk2)">Panel: LIM / DST / SHM</span></div>
       <div class="swbox"><button class="rev" id="rev" aria-pressed="false" aria-label="Reverse (Taster, rastet)"></button>Reverse<br><span class="tag" style="color:var(--silk2)">Panel: FSU-Taster</span></div>
     </div>
@@ -178,7 +178,18 @@ footer{color:var(--muted);font-size:14px}
 <section class="band" style="padding-top:0"><div class="wrap notes">
   <div>
     <h2>Neu in dieser Version</h2>
-    <p>Nach deinem Hörtest: weniger Resonanzen, rauere Körner, gezähmte Lautstärke.</p>
+    <p>Nach deinem vierten Hörtest („extrem resonant, eine sticht heraus“):</p>
+    <ul>
+      <li><b>Keine Leitung speist sich mehr selbst</b>: In der bisherigen Matrix gab jede der 4 Leitungen die Hälfte ihres Signals an sich selbst zurück. Das wirkte wie vier kräftige Kammfilter. In kleinen und mittleren Räumen stand so eine tiefe Mode bis zu 16 dB über ihren Nachbarn, in der Grundeinstellung etwa 164 Hz um 10 dB. Die neue Matrix ist ebenfalls verlustfrei, hat aber eine leere Diagonale, also keine Selbstrückkopplung. Dazu kommen neu gewählte Leitungslängen. Im Testraster (Size 9 bis 12 Uhr, Absorb bis 10 Uhr) ragt die lauteste Mode jetzt höchstens 11 statt 16 dB heraus. Über 55 Einstellungen gemessen sind es im Mittel 7 statt 8,7 dB, und nur noch 8 statt 22 Einstellungen liegen über 10 dB.</li>
+      <li><b>Warm und Drive im Hold kippen nicht mehr in einen Ton</b>: Jede Sättigung, die eine verlustfreie Schleife auf Pegel hält, bevorzugt die lauteste Mode ein wenig. Über die tausenden Durchläufe eines Holds blieb so oft ein einzelner Sinus übrig. Ein gehaltener Akkord endete nach 5–30 s zu 78–100 % in einem Ton, ein lauter Rauschstoß mit Drive zu 95 %. Auf dem Hold-Plateau bleibt die Schleife jetzt in allen drei Modi linear: Die Wärme blendet aus, Drive nutzt dort die weichere Kennlinie von Warm. Ein Akkord behält seine Töne wie bei Soft, und Drive-Holds sacken nicht mehr um 5–10 dB ab. Abklingende Fahnen und Bloom behalten die volle Sättigung.</li>
+    </ul>
+    <p><b>Runde 3:</b> Pre-Delay auf dem Schalter, Mix auf Blend, glattere schnelle Körner.</p>
+    <ul>
+      <li><b>Pre-Delay auf dem Schalter</b> (BND / LRP / JMP): 10, 50 oder 250 ms. Umschalten blendet in 30 ms über, ohne Bandjaulen und ohne Knacken. Mit Reverse stellt derselbe Schalter die Stücklänge ein: 114, 210 oder 385 ms.</li>
+      <li><b>Mix wieder auf dem Blend-Regler</b>, stufenlos von trocken bis nur Hall.</li>
+      <li><b>Schnelle Körner glatter</b>: Ab etwa 45 Hz (2 Uhr) werden die Überblendungen mit Speed länger und die Kornlängen gleichmäßiger, ganz rechts überlappen die Körner wie früher vollständig. Bei voller Speed war ein Ton vorher fast nur noch Knistern; jetzt rauscht er gleichmäßig. Bis 2 Uhr bleibt die Rauheit wie in Runde 2.</li>
+    </ul>
+    <p><b>Runde 2:</b> weniger Resonanzen, rauere Körner, gezähmte Lautstärke.</p>
     <ul>
       <li><b>Keine stehenden hohen Töne mehr</b>: Jede Leitung verlor durch die Interpolation etwas anders viel Höhen. Bei langem Decay und im Hold überlebten so einzelne hohe Töne. Ruhende Laufzeiten rasten jetzt unhörbar langsam auf ganze Samples ein, alle Leitungen verlieren gleich viel. Eine Hold-Fläche steht jetzt auch in den Höhen.</li>
       <li><b>Gleichmäßiges Abklingen</b>: Die Verstärkung pro Umlauf richtet sich nach der Länge jeder Leitung, so klingen alle Töne gleich schnell ab.</li>
@@ -192,22 +203,22 @@ footer{color:var(--muted);font-size:14px}
     <p><b>Size</b>: mittlere Leitungslänge 1,5 bis 230 ms. Beim Drehen gleiten alle Tonhöhen gemeinsam (Doppler). Schnelle Sprünge (CV) klingen perkussiv, ohne zu knacken. Audio-Rate-CV ergibt FM.</p>
     <p><b>Decay</b>: bis knapp 4 Uhr endlicher Nachhall. Von knapp 4 bis gut 4 Uhr Hold: Die Fläche steht, neues Material schichtet sich darüber. Darüber Bloom bis 1,25 pro Durchlauf: Der Hall schwillt zum Drone an und bleibt durch die Sättigung begrenzt.</p>
     <p><b>Absorb</b>: Bis 10 Uhr steigt die Diffusion (Allpass 0 bis 0,6), der Einsatz wird von körnig zu dicht. Danach schließt ein Tiefpass in jeder Leitung von 16 auf 1,2 kHz: Der Hall wird dunkler und kürzer, auch Hold-Flächen dunkeln ab.</p>
-    <p><b>Pre-Delay</b> (Panel „Blend“): 7 bis 500 ms vor dem ganzen Hall, das trockene Signal bleibt unverzögert. Schnelles Drehen verbiegt die Tonhöhe wie bei Band, ohne Knacken.</p>
+    <p><b>Mix</b> (Panel „Blend“): Anteil des Halls, equal-power, von trocken (links) bis nur Hall (rechts). Danach ein Stereo-Limiter ab −2 dBFS, der den Ausgang sauber unter −0,5 dBFS hält.</p>
     <p><b>Tilt</b>: Klangwaage nur für den Hall, Mitte neutral. Rechts heller und schlanker (Höhen bis +24 dB, Tiefen bis −12 dB), links dunkler und voller. Kein Lautheitsausgleich: Ganz rechts wird es lauter, der Pegelausgleich hält laute Hallflächen bei etwa −20 dBFS.</p>
-    <p><b>Mix</b> (Schalter BND / LRP / JMP): 35 %, 65 % oder 100 % nass, equal-power; Umschalten gleitet in ~20 ms. Danach ein Stereo-Limiter ab −2 dBFS, der den Ausgang sauber unter −0,5 dBFS hält.</p>
+    <p><b>Pre-Delay</b> (Schalter BND / LRP / JMP): 10, 50 oder 250 ms vor dem ganzen Hall, das trockene Signal bleibt unverzögert. Umschalten blendet in 30 ms über.</p>
     <p><b>Depth</b> (Panel „Index“, bipolar, Mitte aus): Die Tiefe ist ein Anteil der Laufzeit jeder Leitung, bis 100 %. Die erste Hälfte jeder Seite bleibt dezent.</p>
     <ul>
       <li>Links: Sinus. Jede der 4 Leitungen hat einen eigenen, leicht verstimmten LFO (mehrphasiger Chorus bis zu wilden Doppler-Schlieren).</li>
       <li>Rechts: Körner. Jede Leitung springt von Korn zu Korn auf eine neue, zufällige Laufzeit, ohne Doppler; die Körner sind unregelmäßig lang. Langsam ändert der Raum seine Form, schnell knistert es und die Töne bekommen Rauschseitenbänder.</li>
       <li>Ganz rechts (ab etwa 4 Uhr) kommt der Oktav-Shimmer dazu.</li>
     </ul>
-    <p><b>Speed</b>: 0,5 bis 256 Hz (10 Uhr ≈ 3 Hz, 12 Uhr ≈ 11 Hz, 2 Uhr ≈ 39 Hz). Links ist das die Sinus-Rate, rechts die Kornrate (neue Körner pro Sekunde und Leitung). Langsam schwebt es, schnell glättet und raut es. Tiefe, schnelle Körner dunkeln den Hall etwas ab und verkürzen ihn. Am Modul lässt sich Speed per CV steuern.</p>
-    <p><b>Reverse</b> (Taster rastet ein): Der Hall bekommt das Eingangssignal rückwärts, in Stücken von 42 bis 500 ms. Die Länge stellt dann das Pre-Delay-Poti ein. Die Stücke überlappen nur kurz (4–12 ms), damit nichts knackt. Ein- und Ausschalten blendet in 20 ms über. Am Modul schaltet zusätzlich der Gate-Eingang (solange high).</p>
+    <p><b>Speed</b>: 0,5 bis 256 Hz (10 Uhr ≈ 3 Hz, 12 Uhr ≈ 11 Hz, 2 Uhr ≈ 39 Hz). Links ist das die Sinus-Rate, rechts die Kornrate (neue Körner pro Sekunde und Leitung). Langsam schwebt es, in der Mitte raut es am meisten, ganz rechts glättet es zu gleichmäßigem Rauschen. Tiefe, schnelle Körner dunkeln den Hall etwas ab und verkürzen ihn. Am Modul lässt sich Speed per CV steuern.</p>
+    <p><b>Reverse</b> (Taster rastet ein): Der Hall bekommt das Eingangssignal rückwärts, in Stücken von 114, 210 oder 385 ms. Die Länge stellt dann der Pre-Delay-Schalter ein. Die Stücke überlappen nur kurz (4–12 ms), damit nichts knackt. Ein- und Ausschalten blendet in 20 ms über. Am Modul schaltet zusätzlich der Gate-Eingang (solange high).</p>
     <p><b>Charakter</b> (Schalter): wie stark die Schleife sättigt. Jeder Durchlauf geht durch eine symmetrische Kennlinie auf Basis eines Chebyshev-Polynoms 3. Grades, wie beim Vorbild. Sie fügt vor allem den 3. Oberton zu und lässt die Abklingzeit unverändert. Je lauter die Fahne, desto mehr.</p>
     <ul>
       <li><b>Sanft</b>: leichte Wärme auf lauten Fahnen, Hold bleibt sauber stehen.</li>
-      <li><b>Warm</b>: kräftiger, Hold-Flächen färben sich und dunkeln langsam ab.</li>
-      <li><b>Drive</b>: kräftige Sättigung, die Schleife knurrt und verdichtet. Laute Holds sacken langsam in die Sättigung ab, wie bei Band.</li>
+      <li><b>Warm</b>: kräftiger auf abklingenden Fahnen und im Bloom. Hold-Flächen bleiben sauber und dunkeln langsam ab.</li>
+      <li><b>Drive</b>: kräftige Sättigung, die Schleife knurrt und verdichtet. Im Hold verhält es sich wie Warm, sonst bliebe nach einigen Sekunden nur der lauteste Ton übrig.</li>
     </ul>
     <p>Leise Signale klingen in allen drei Stellungen fast gleich. Die Sättigung läuft mit doppelter Abtastrate, damit hohe Töne kein Aliasing in die Schleife falten. Nach dem Umschalten zeigen die Pegel-LEDs kurz den Modus: weiß, bernstein, rot.</p>
   </div>
@@ -216,10 +227,10 @@ footer{color:var(--muted);font-size:14px}
     <p>Signal wählen, Preset drücken, Regler bewegen. Was auffällt, gleich mit Preset und Uhrzeit notieren.</p>
     <p><b>Zuerst die Neuerungen:</b></p>
     <ul>
-      <li>Akkord, Preset Hold (Absorb links), mehrmals abspielen: Bleiben noch hohe Töne stehen?</li>
-      <li>Clap mit Coffin, Room, Plate und Absorb auf 10 Uhr: Noch zu resonant?</li>
-      <li>Melodie, Hall, Depth auf 3 bis 4 Uhr, Speed von 12 bis 4 Uhr: Rau genug?</li>
-      <li>Akkord mit Heaven, Drone und Tilt ganz rechts: Ist die Lautstärke jetzt im Rahmen?</li>
+      <li>Melodie, Hall, Depth auf 3 bis 4 Uhr, Speed langsam bis ganz rechts: Klingt es oben noch kaputt? Ist es in der Mitte rau genug?</li>
+      <li>Drums, Room, Pre-Delay-Schalter während des Spielens umlegen: sauber, ohne Jaulen?</li>
+      <li>Mix-Regler (Blend) von links nach rechts: gleichmäßig?</li>
+      <li>Melodie, Reverse-Swells, Schalter durch alle drei Stücklängen.</li>
     </ul>
     <ol>
       <li><b>Räume:</b> Clap, nacheinander Coffin, Room, Plate, Hall, Ambient. Glaubwürdig? Wo metallisch, wo zu dünn?</li>
@@ -227,7 +238,7 @@ footer{color:var(--muted);font-size:14px}
       <li><b>Dämpfung:</b> Melodie, Hall, Absorb langsam nach rechts: dunkler und kürzer, ohne zu dröhnen?</li>
       <li><b>Tilt:</b> Melodie, Ambient, Tilt ganz links und ganz rechts: ±24 dB Höhen. Zu extrem, oder genau richtig?</li>
       <li><b>Size:</b> Akkord, Hall, Size langsam drehen, dann schnell: schöne Glides? Zirpt oder knackt etwas?</li>
-      <li><b>Pre-Delay:</b> Drums, Room, Pre-Delay hoch: löst sich der Hall vom Schlag? Schnell gedreht: Bandjaulen statt Knacken?</li>
+      <li><b>Pre-Delay:</b> Drums, Room, Schalter auf 250 ms: löst sich der Hall vom Schlag?</li>
       <li><b>Hold:</b> Melodie, Hold, mehrmals abspielen: steht die Fläche, ohne lauter oder leiser zu werden?</li>
       <li><b>Bloom:</b> Akkord, Heaven und Drone: zu rau, pumpt es, wird es zu laut?</li>
       <li><b>Modulation:</b> Melodie, Hall, Depth ganz links und ganz rechts, Speed von 7 bis 5 Uhr: zu viel, zu wenig, zu körnig? Ab wann glättet es? Hält Hold mit tiefen Körnern noch genug?</li>
@@ -251,13 +262,13 @@ footer{color:var(--muted);font-size:14px}
     </ul>
   </div>
 </div></section>
-<footer class="band" style="padding-top:0"><div class="wrap">Aether Versio ist eine eigenständige Firmware für die Versio-Plattform. Stand: alle 9 Schritte, der Abgleich mit dem Paper zum Vorbild und zwei Feedback-Runden umgesetzt.</div></footer>
+<footer class="band" style="padding-top:0"><div class="wrap">Aether Versio ist eine eigenständige Firmware für die Versio-Plattform. Stand: alle 9 Schritte, der Abgleich mit dem Paper zum Vorbild und drei Feedback-Runden umgesetzt.</div></footer>
 
 <script>
 {
 const $ = (id) => document.getElementById(id);
 const KNOBS = [
-  { id: 'predelay', p: 3, name: 'Pre-Delay', hw: 'Blend', def: 0, on: true, big: true },
+  { id: 'mix', p: 0, name: 'Mix', hw: 'Blend', def: 0.5, on: true, big: true },
   { id: 'size', p: 1, name: 'Size', hw: 'Size', def: 0.5, on: true, big: true },
   { id: 'decay', p: 2, name: 'Decay', hw: 'Regen', def: 0.5, on: true, big: true },
   { id: 'speed', p: 7, name: 'Speed', hw: 'Speed', def: 0.5, on: true },
@@ -265,32 +276,35 @@ const KNOBS = [
   { id: 'tilt', p: 5, name: 'Tilt', hw: 'Tone', def: 0.5, bi: true, on: true },
   { id: 'depth', p: 6, name: 'Depth', hw: 'Index', def: 0.5, bi: true, on: true },
 ];
-// Mix switch steps (params::kMixSteps) and Speed positions of the former switch rates.
-const MIX_STEPS = [0.35, 0.65, 1];
+// Speed positions of the former switch rates.
 const SLOW = 0, MED = 0.423, FAST = 0.721;
+// Pre-Delay switch (mirror of params::kPreDelayStepMs, PreDelayFromSwitch, ReverseSamples).
+const PRE_MS = [10, 50, 250];
+const preVal = (i) => Math.log(PRE_MS[i] / 7) / Math.log(500 / 7);
+const revMs = (i) => 100 * Math.pow(5, preVal(i));
 const PRESETS = [
-  // mix: switch step 0 / 1 / 2 (35 / 65 / 100 % wet)
-  ['Coffin', { mix: 0, size: 0, decay: .2, predelay: 0, absorb: .2, tilt: .5, depth: .5 }],
-  ['Room', { mix: 0, size: .5, decay: .5, predelay: .5, absorb: .7, tilt: .5, depth: .5 }],
-  ['Plate', { mix: 0, size: .6, decay: .6, predelay: 0, absorb: .3, tilt: .5, depth: .5 }],
-  ['Hall', { mix: 1, size: .8, decay: .6, predelay: .4, absorb: .4, tilt: .5, depth: .6, speed: MED }],
-  ['Ambient', { mix: 1, size: .9, decay: .7, predelay: .4, absorb: .4, tilt: .5, depth: .75, speed: MED }],
-  ['Shimmer', { mix: 1, size: .9, decay: .8, predelay: .4, absorb: .35, tilt: .5, depth: 1, speed: MED }],
-  ['Hold', { mix: 1, size: .85, decay: .91, predelay: .3, absorb: 0, tilt: .5, depth: .5 }],
-  ['Reverse', { mix: 2, size: 0, decay: 0, predelay: .9, absorb: 0, tilt: .5, depth: .5, reverse: true }],
-  ['Heaven', { mix: 1, size: 1, decay: 1, predelay: 1, absorb: 0, tilt: .5, depth: .5 }],
-  ['Drone', { mix: 1, size: .7, decay: 1, predelay: .2, absorb: .45, tilt: .5, depth: .5, character: 2 }],
+  // mix: Blend knob; pre: Pre-Delay switch 0 / 1 / 2 (10 / 50 / 250 ms)
+  ['Coffin', { mix: .35, size: 0, decay: .2, pre: 0, absorb: .2, tilt: .5, depth: .5 }],
+  ['Room', { mix: .35, size: .5, decay: .5, pre: 1, absorb: .7, tilt: .5, depth: .5 }],
+  ['Plate', { mix: .35, size: .6, decay: .6, pre: 0, absorb: .3, tilt: .5, depth: .5 }],
+  ['Hall', { mix: .65, size: .8, decay: .6, pre: 1, absorb: .4, tilt: .5, depth: .6, speed: MED }],
+  ['Ambient', { mix: .65, size: .9, decay: .7, pre: 1, absorb: .4, tilt: .5, depth: .75, speed: MED }],
+  ['Shimmer', { mix: .65, size: .9, decay: .8, pre: 1, absorb: .35, tilt: .5, depth: 1, speed: MED }],
+  ['Hold', { mix: .65, size: .85, decay: .91, pre: 1, absorb: 0, tilt: .5, depth: .5 }],
+  ['Reverse', { mix: 1, size: 0, decay: 0, pre: 2, absorb: 0, tilt: .5, depth: .5, reverse: true }],
+  ['Heaven', { mix: .65, size: 1, decay: 1, pre: 2, absorb: 0, tilt: .5, depth: .5 }],
+  ['Drone', { mix: .65, size: .7, decay: 1, pre: 0, absorb: .45, tilt: .5, depth: .5, character: 2 }],
   // Patch ideas from the manual (README), same values as desktop/harness/presets.h.
-  ['Kick-Room', { mix: 0, size: .45, decay: .45, predelay: .55, absorb: .75, tilt: .65, depth: .5, speed: MED }, 'techno'],
-  ['Metall-Kiste', { mix: 0, size: .08, decay: .62, predelay: 0, absorb: 0, tilt: .55, depth: .5, speed: MED, character: 2 }, 'techno'],
-  ['Dub-Platte', { mix: 0, size: .6, decay: .78, predelay: .7, absorb: .55, tilt: .4, depth: .62, speed: .15, character: 1 }, 'techno'],
-  ['Hold-Pad', { mix: 0, size: .85, decay: .91, predelay: .3, absorb: .6, tilt: .6, depth: .35, speed: .25 }, 'techno'],
-  ['Reverse-Throw', { mix: 1, size: .55, decay: .6, predelay: .62, absorb: .4, tilt: .55, depth: .5, speed: MED, reverse: true }, 'techno'],
-  ['Endlosfläche', { mix: 1, size: .9, decay: .91, predelay: .4, absorb: .5, tilt: .5, depth: .78, speed: .2 }, 'ambient'],
-  ['Shimmer-Wolke', { mix: 1, size: .92, decay: .85, predelay: .45, absorb: .4, tilt: .55, depth: 1, speed: .3 }, 'ambient'],
-  ['Chorus-Hall', { mix: 1, size: .8, decay: .72, predelay: .35, absorb: .45, tilt: .5, depth: .2, speed: .12 }, 'ambient'],
-  ['Reverse-Swells', { mix: 1, size: .8, decay: .7, predelay: .75, absorb: .35, tilt: .5, depth: .7, speed: MED, reverse: true }, 'ambient'],
-  ['Warmer Bloom', { mix: 1, size: .75, decay: 1, predelay: .25, absorb: .55, tilt: .45, depth: .3, speed: .1, character: 1 }, 'ambient'],
+  ['Kick-Room', { mix: .35, size: .45, decay: .45, pre: 1, absorb: .75, tilt: .65, depth: .5, speed: MED }, 'techno'],
+  ['Metall-Kiste', { mix: .35, size: .08, decay: .62, pre: 0, absorb: 0, tilt: .55, depth: .5, speed: MED, character: 2 }, 'techno'],
+  ['Dub-Platte', { mix: .35, size: .6, decay: .78, pre: 2, absorb: .55, tilt: .4, depth: .62, speed: .15, character: 1 }, 'techno'],
+  ['Hold-Pad', { mix: .35, size: .85, decay: .91, pre: 1, absorb: .6, tilt: .6, depth: .35, speed: .25 }, 'techno'],
+  ['Reverse-Throw', { mix: .65, size: .55, decay: .6, pre: 1, absorb: .4, tilt: .55, depth: .5, speed: MED, reverse: true }, 'techno'],
+  ['Endlosfläche', { mix: .65, size: .9, decay: .91, pre: 1, absorb: .5, tilt: .5, depth: .78, speed: .2 }, 'ambient'],
+  ['Shimmer-Wolke', { mix: .65, size: .92, decay: .85, pre: 1, absorb: .4, tilt: .55, depth: 1, speed: .3 }, 'ambient'],
+  ['Chorus-Hall', { mix: .65, size: .8, decay: .72, pre: 1, absorb: .45, tilt: .5, depth: .2, speed: .12 }, 'ambient'],
+  ['Reverse-Swells', { mix: .65, size: .8, decay: .7, pre: 2, absorb: .35, tilt: .5, depth: .7, speed: MED, reverse: true }, 'ambient'],
+  ['Warmer Bloom', { mix: .65, size: .75, decay: 1, pre: 0, absorb: .55, tilt: .45, depth: .3, speed: .1, character: 1 }, 'ambient'],
 ];
 const SIGNALS = [['chord', 'Akkord'], ['melody', 'Melodie'], ['drums', 'Drums'], ['clap', 'Clap'], ['impulse', 'Impuls'], ['noise', 'Rauschen']];
 let reverse = false; // Reverse latch (read by the Pre-Delay label, so declared first)
@@ -317,10 +331,7 @@ function valText(k) {
   if (k.id === 'size') return (meanMs(v) < 10 ? de(meanMs(v), 1) : Math.round(meanMs(v))) + ' ms · ' + roomWord(v);
   if (k.id === 'decay') return decayText(v, s, byId.absorb.v);
   if (k.id === 'tilt') { const c = v - 0.5, a = Math.max(0, Math.abs(c) - 0.02) / 0.48; return a === 0 ? 'neutral' : (c < 0 ? 'dunkler ' : 'heller ') + Math.round(a * 100) + ' %'; }
-  if (k.id === 'predelay') {
-    if (reverse) return 'Reverse\n' + Math.round(42 * Math.pow(500 / 42, v)) + ' ms';
-    const ms = 7 * Math.pow(500 / 7, v); return (ms < 100 ? de(ms, ms < 10 ? 1 : 0) : Math.round(ms)) + ' ms';
-  }
+  if (k.id === 'mix') return v <= 0 ? 'trocken' : v >= 1 ? 'nur Hall' : Math.round(v * 100) + ' % nass';
   if (k.id === 'absorb') {
     if (v <= 0.3) return 'Diffusion\n' + Math.round(v / 0.3 * 100) + ' %';
     const u = damping(v), fc = 16000 * Math.pow(1200 / 16000, u);
@@ -406,25 +417,30 @@ function setKnob(k, v, send = true) {
 KNOBS.forEach((k) => { k.v = k.def; buildKnob(k); });
 KNOBS.forEach(drawKnob);
 
-/* ---------- mix switch (BND / LRP / JMP on the panel) ---------- */
-let mixPos = 0;
-const mixBtns = [...$('mixsw').querySelectorAll('button')];
-function setMix(v, send = true) {
-  mixPos = v;
-  mixBtns.forEach((b) => { const on = +b.dataset.v === v; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
-  if (send) { post({ type: 'set', id: 0, v: MIX_STEPS[v] }); markPreset(null); }
+/* ---------- Pre-Delay switch (BND / LRP / JMP on the panel) ---------- */
+// With Reverse on, the same switch sets the length of the reversed pieces.
+let prePos = 0;
+const preBtns = [...$('presw').querySelectorAll('button')];
+function drawPre() {
+  preBtns.forEach((b, i) => { b.textContent = Math.round(reverse ? revMs(i) : PRE_MS[i]) + ' ms'; });
+  $('prename').textContent = reverse ? 'Reverse-Stücke' : 'Pre-Delay';
 }
-mixBtns.forEach((b) => {
-  b.addEventListener('click', () => setMix(+b.dataset.v));
+function setPre(v, send = true) {
+  prePos = v;
+  preBtns.forEach((b) => { const on = +b.dataset.v === v; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
+  if (send) { post({ type: 'set', id: 3, v: preVal(v) }); markPreset(null); }
+}
+preBtns.forEach((b) => {
+  b.addEventListener('click', () => setPre(+b.dataset.v));
   b.addEventListener('keydown', (e) => {
     const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     if (d === undefined) return;
     e.preventDefault();
-    const v = Math.min(2, Math.max(0, mixPos + d));
-    setMix(v); mixBtns[v].focus();
+    const v = Math.min(2, Math.max(0, prePos + d));
+    setPre(v); preBtns[v].focus();
   });
 });
-setMix(0, false);
+setPre(0, false);
 
 /* ---------- character switch (LIM / DST / SHM on the panel) ---------- */
 let character = 0, charShowUntil = 0;
@@ -452,7 +468,7 @@ setCharacter(0, false);
 function setReverse(on, send = true) {
   reverse = on;
   $('rev').setAttribute('aria-pressed', on);
-  drawKnob(byId.predelay);
+  drawPre();
   if (send) { post({ type: 'set', id: 9, v: on ? 1 : 0 }); markPreset(null); }
 }
 $('rev').addEventListener('click', () => setReverse(!reverse));
@@ -522,7 +538,7 @@ async function startAudio() {
     analyser = ctx.createAnalyser(); analyser.fftSize = 4096; analyser.smoothingTimeConstant = 0;
     node.connect(master); master.connect(analyser); analyser.connect(ctx.destination);
     KNOBS.forEach((k) => post({ type: 'set', id: k.p, v: k.v }));
-    post({ type: 'set', id: 0, v: MIX_STEPS[mixPos] });
+    post({ type: 'set', id: 3, v: preVal(prePos) });
     post({ type: 'set', id: 8, v: character });
     post({ type: 'set', id: 9, v: reverse ? 1 : 0 });
     await ctx.resume();
@@ -636,7 +652,7 @@ function drawModLed(now) {
 function drawRevLed(now) {
   const el = $('led1');
   if (!ctx || !(rev.mix > 0)) { el.style.background = ''; el.style.boxShadow = ''; return; }
-  const seg = 0.042 * Math.pow(500 / 42, byId.predelay.v);
+  const seg = revMs(prePos) / 1000;
   const ph = (rev.phase + (now - rev.t) / 1000 / seg) % 1;
   const k = Math.min(1, rev.mix) * (0.2 + 0.8 * (1 - ph));
   const col = [255, 40, 255].map((c, i) => Math.round(LED_OFF[i] + (c - LED_OFF[i]) * k));
@@ -707,7 +723,7 @@ function applyPreset(e) {
   const p = PRESETS[+b.dataset.i][1];
   KNOBS.forEach((k) => { if (p[k.id] !== undefined) setKnob(k, p[k.id]); });
   if (p.speed === undefined) setKnob(byId.speed, SLOW);
-  setMix(p.mix ?? 0);
+  setPre(p.pre ?? 0);
   setCharacter(p.character ?? 0);
   setReverse(!!p.reverse);
   markPreset(+b.dataset.i);
@@ -717,7 +733,7 @@ $('start').addEventListener('click', () => startAudio().catch(() => {}));
 $('play').addEventListener('click', play);
 $('stop').addEventListener('click', stopAll);
 $('beep').addEventListener('click', beep);
-$('clear').addEventListener('click', () => { stopAll(); post({ type: 'reset' }); KNOBS.forEach((k) => post({ type: 'set', id: k.p, v: k.v })); post({ type: 'set', id: 0, v: MIX_STEPS[mixPos] }); post({ type: 'set', id: 8, v: character }); post({ type: 'set', id: 9, v: reverse ? 1 : 0 }); });
+$('clear').addEventListener('click', () => { stopAll(); post({ type: 'reset' }); KNOBS.forEach((k) => post({ type: 'set', id: k.p, v: k.v })); post({ type: 'set', id: 3, v: preVal(prePos) }); post({ type: 'set', id: 8, v: character }); post({ type: 'set', id: 9, v: reverse ? 1 : 0 }); });
 $('vol').addEventListener('input', (e) => {
   const db = +e.target.value;
   $('volv').textContent = (db < 0 ? '−' : '') + Math.abs(db) + ' dB';

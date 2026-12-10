@@ -56,7 +56,7 @@ Zitate aus Suchmaschinen verfügbar.
 
 | Thema | Paper (wörtlich) | Aether Versio | Bewertung |
 |---|---|---|---|
-| Struktur | „4-delay feedback delay network“, „unitary feedback matrix … lossless“, „early reflections … as multiple taps in the delay network“ | 4 Leitungen, Hadamard-Matrix, 12 ER-Abgriffe (8 Leitungen als Vergleichs-Build) | passt |
+| Struktur | „4-delay feedback delay network“, „unitary feedback matrix … lossless“, „early reflections … as multiple taps in the delay network“ | 4 Leitungen, verlustfreie Matrix ohne Selbstrückkopplung (Konferenzmatrix/√3), 12 ER-Abgriffe (8 Leitungen als Vergleichs-Build mit Hadamard-Matrix) | passt; bis Runde 4 Hadamard, deren Diagonale (±½) einzelne tiefe Moden 10–18 dB herausragen ließ |
 | Unendlich | „sustain indefinitely when the feedback gain is 1.0 … of importance to frozen or infinite reverb“ | Plateau mit genau 1,0 (Hold) | passt; das Plateau macht den Punkt 1,0 nur leicht treffbar |
 | Diffusion | „allpass filters are placed before each delay“, Verstärkung „0.0 to 0.8“, Längen teilerfremd, „kept under 15 milliseconds to maintain fusion“ | Allpass vor jeder Leitung, Verstärkung 0–0,6 (Absorb bis 10 Uhr), Längen teilerfremd und unter 15 ms | Abweichung: 0,8 ließ kleine Räume mit 4 Leitungen nachklingen (Hörtest) |
 | Dämpfung | „first order low pass filters are placed in each delay branch. The filter frequencies (absorption) and the feedback gain (decay) are set uniformly for all branches“ | ein Tiefpass 1. Ordnung pro Leitung, 16 kHz → 1,2 kHz, für alle gleich; Verstärkung pro Leitung nach ihrer Länge; bei Warm und Drive im Hold ein leichter Mindest-Tiefpass | Tiefpass passt; Verstärkung abweichend (gleichmäßiges Abklingen) |
@@ -66,8 +66,8 @@ Zitate aus Suchmaschinen verfügbar.
 | Sättigung | „simple saturation functions (based on a 3rd-degree chebyshev polynomial), placed before the feedback matrix. The harmonic generation of the saturation stages is balanced by the lowpass filters.“ | pro Leitung vor der Matrix, symmetrisch x·(a₁ − c₃x²), pegelneutral nachgeführt; dahinter ein weicher Sättiger | passt |
 | Ohne Sättigung | CV-Ausgang (Gesamtpegel) negativ auf Decay: „like an audio compressor with a feedback topology … control the sustain without saturation“ | Regelung (AGC) in der Schleife, bei Sanft maßgeblich | passt: eingebaute Variante dieses Patches (der Versio hat keinen CV-Ausgang) |
 | Zyklische Modulation | „separate sine modulation for each of the four delay lines“, „0 to 100% of the delay time“, Rate 0,1–30 Hz (Handbuch, spätere Firmware: 0,5–256 Hz); „kept low to minimize chorusing“ beschreibt nur übliche andere Designs | Sinus pro Leitung, Tiefe 0–100 % der Laufzeit; die Tonhöhe schwankt höchstens ±15 %, bei schneller Speed sinkt die Tiefe deshalb automatisch | passt, mit Tonhöhendeckel (sonst zerfällt der Hall bei schneller Speed in Audio-FM) |
-| Zufallsmodulation | „four layer granular/raised cosine envelopes on each delay line, with each grain selecting a random delay time, constrained by the modulation depth. The modulation speed is the grain creation speed“, „without adding any chorusing or doppler shift“; langsam: „hear the space change size“, schnell: „noise sidebands to all harmonics“; inspiriert von Gordon Mumma, *Stressed Space Palindromes* | Körner mit zufälliger, fester Verzögerung innerhalb der Tiefe, Speed = Kornrate; die Körner laufen nacheinander und blenden in 4 ms über (höchstens zwei Lesezugriffe), die Höhen der Überblendung werden leistungsrichtig ausgeglichen | passt im Prinzip; eigene Lösung statt vier überlappender Lagen (siehe unten) |
-| Pre-Delay | „simple delay“ am Eingang, Reverse „with a slight overlap to avoid clicking“ | Stücke rückwärts, nur ein Achtel des Stücks überlappt (4–12 ms) | passt |
+| Zufallsmodulation | „four layer granular/raised cosine envelopes on each delay line, with each grain selecting a random delay time, constrained by the modulation depth. The modulation speed is the grain creation speed“, „without adding any chorusing or doppler shift“; langsam: „hear the space change size“, schnell: „noise sidebands to all harmonics“; inspiriert von Gordon Mumma, *Stressed Space Palindromes* | Körner mit zufälliger, fester Verzögerung innerhalb der Tiefe, Speed = Kornrate; die Körner laufen nacheinander und blenden in 1,5 ms über (höchstens zwei Lesezugriffe), ab 45 Hz wachsen die Blenden bis zur vollen Überlappung bei 256 Hz; die Höhen der Überblendung werden leistungsrichtig ausgeglichen | passt im Prinzip; eigene Lösung statt vier überlappender Lagen (siehe unten) |
+| Pre-Delay | „simple delay“ am Eingang, Reverse „with a slight overlap to avoid clicking“ | Stücke rückwärts, nur ein Achtel des Stücks überlappt (4–12 ms); Pre-Delay auf dem Dreifach-Schalter (10 / 50 / 250 ms, Umschalten mit 30 ms Überblendung), Reverse-Stücke 114 / 210 / 385 ms | Bedienung abweichend (Wunsch nach Hörtest: Mix lieber stufenlos auf dem Regler) |
 | Ausgang | „three-band shelf filter“ (Handbuch: Tiefen ±12 dB, Höhen ±24 dB) | zwei Shelves (Tiefen ±12 dB, Höhen ±24 dB), symmetrisch, ohne Lautheitsausgleich | passt (zwei statt drei Bänder) |
 | Steuerung | ADCs mit höchster Rate, „several cascaded low-pass filters, while at the same time rejecting outlier sample values“, Bandbreite bleibt hoch | Steuerrate 2 kHz, Median aus 3 gegen Ausreißer, dann dynamische Glättung | passt |
 | Plattform | Cortex-M4, Prototyp in Pure Data, Mathe-Funktionen als interpolierte Tabellen | Cortex-M7, Tabellen/Transzendente nur pro Block | passt |
@@ -81,18 +81,28 @@ Zitate aus Suchmaschinen verfügbar.
   Ausgleich wurde instabil (Kammfilter-Spitzen, wachsende Tiefen). Lösung:
   Die Körner laufen nacheinander, jedes klingt allein und blendet in 1,5 ms
   ins nächste über (anfangs 4 ms; seit der zweiten Hörrunde kürzer und mit
-  zufälligen Kornlängen, für mehr Knistern). Nur in den Überblendungen werden die Höhen (über
+  zufälligen Kornlängen, für mehr Knistern). Ab 45 Hz wachsen die Blenden
+  wieder und die Längen werden gleichmäßig, bis die Körner bei 256 Hz voll
+  überlappen: Mit kurzen Blenden zerfiel ein Ton bei voller Speed in
+  breitbandiges Knistern (Hörtest: „kaputt“). Jedes Korn behält die Blende,
+  mit der es begonnen hat, damit ein Speed-Sprung mitten im Korn nichts
+  umschaltet. Nur in den Überblendungen werden die Höhen (über
   0,6 / Streuzeit) leistungsrichtig angehoben, die Tiefen bleiben bei der
   Amplitudenblende.
 - **Tiefe Sinus-Modulation bei schneller Speed:** 100 % der Laufzeit bei
   100 Hz entspricht Tonhöhensprüngen weit über eine Oktave; der Hall wird
   zu Audio-FM und klingt in Sekundenbruchteilen ab. Die Lesegeschwindigkeit
   ist auf ±15 % begrenzt.
-- **Chebyshev-Polynom und Hold:** Eine nichtlineare Kurve in einer
-  verlustfreien Schleife bevorzugt über tausende Umläufe einzelne Töne.
-  Deshalb blendet die Wärmekurve zum Hold hin teilweise aus, und bei Warm
-  und Drive bleibt im Hold ein leichter Tiefpass aktiv, der die Obertöne
-  ausgleicht (so wie es das Paper für die Tiefpässe beschreibt).
+- **Chebyshev-Polynom und Hold:** Jede Sättigung, die eine verlustfreie
+  Schleife auf Pegel hält, bevorzugt über tausende Umläufe den lautesten
+  Ton. Sie drückt jede Mode mit ihrem eigenen Pegel zusammen (¾ A²), mit dem
+  der anderen doppelt so stark (³⁄₂ A²). Gehaltene Akkorde endeten so mit
+  Warm und Drive zu 78–100 % in einem Sinus. Deshalb ist die Wärmekurve auf
+  dem Hold-Plateau aus, und Drive nutzt dort die weichere Begrenzung von
+  Warm. Bei Warm und Drive bleibt im Hold ein leichter Tiefpass aktiv, der
+  die Obertöne der Begrenzung ausgleicht (so wie es das Paper für die
+  Tiefpässe beschreibt). Im Bloom (Verstärkung über 1) wirkt die volle
+  Kurve, dort endet der Drone mit Sanft und Warm meist in einem Ton.
 - **Interpolation:** Nachkommaanteile der Laufzeiten kosten je Leitung
   unterschiedlich viel Höhen; im Hold blieben dadurch einzelne hohe Töne
   stehen. Ruhende Laufzeiten rasten deshalb langsam auf ganze Samples ein.

@@ -3,6 +3,149 @@
 Zu jedem Entwicklungsschritt: welche Dateien anhören und worauf achten.
 Die Dateien erzeugt `build/desktop/aether_render` in `renders/`.
 
+## Feedback-Runde 4: einzelne Moden, Hold kippt in einen Ton
+
+Rückmeldung: Mit den aktuellen Einstellungen klingt es wieder extrem
+resonant, gefühlt sticht eine Frequenz heraus.
+
+Gemessen wurde, wie weit die lauteste Mode der späten Fahne über ihren
+Nachbarn (±½ Oktave) steht, nach einem Impuls. Es gab zwei Ursachen, beide
+schon vor Runde 3.
+
+**1. Die Matrix speiste jede Leitung zur Hälfte in sich selbst zurück.**
+In der 4×4-Hadamard-Matrix ist jedes Diagonalelement ±½. Jede Leitung
+wirkte so wie ein eigener Kammfilter, und dessen tiefe Moden ragten in
+kleinen und mittleren Räumen 10–18 dB heraus. Bei Size 12 Uhr und Absorb
+links waren es 164 Hz mit 10,5 dB, bei Size 9 Uhr und Absorb 8:30 384 Hz
+mit 16 dB.
+
+Jetzt hat die Matrix eine leere Diagonale (Konferenzmatrix / √3). Sie ist
+ebenso verlustfrei, wie das Paper es verlangt („unitary feedback
+matrix“), und kostet gleich viel Rechenzeit. Die Leitungslängen sind neu
+gewählt: Von den Sätzen, die die Moden am besten verteilen, ist es der, mit
+dem ein Hold mit tiefen Körnern so ruhig bleibt wie bisher.
+
+| Lauteste Mode über ihren Nachbarn | vorher | jetzt |
+|---|---|---|
+| Testraster Size 9/10:30/12 Uhr × Absorb 7/8:30/10 Uhr, Decay 1 Uhr: schlimmster / Mittel | 16,3 / 12,2 dB | 11,3 / 9,8 dB |
+| 55 Einstellungen inkl. Presets: Mittel / schlimmster / Anzahl über 10 dB | 8,7 / 19,7 dB / 22 | 7,0 / 15,5 dB / 8 |
+| Size 12 Uhr, Absorb links | 164 Hz, 10,5 dB | keine tiefe Mode, 8,4 dB bei 11,8 kHz |
+
+Die übrigen Spitzen liegen in gedämpften, kurzen Einstellungen in den
+Höhen und sind teils eine Folge der Dämpfungskurve.
+
+**2. Warm und Drive ließen Hold-Flächen in einen Sinus kippen.** Jede
+Sättigung, die eine verlustfreie Schleife auf Pegel hält, bevorzugt die
+lauteste Mode ein wenig. Sie drückt jede Mode mit ihrem eigenen Pegel
+zusammen (beim kubischen Anteil ¾ A²), mit dem der anderen aber doppelt so
+stark (³⁄₂ A²). Den gehaltenen Pegel gibt sie allen Moden gleich zurück. Über
+die tausenden Umläufe eines Holds (in kleinen Räumen über hundert pro
+Sekunde) blieb so ein einzelner Ton übrig. Ein erster Versuch, die Wärme im
+Hold nur pro Sekunde statt pro Umlauf wirken zu lassen, half bei Rauschen,
+nicht aber bei Akkorden.
+
+Jetzt bleibt die Schleife auf dem Hold-Plateau in allen drei Stellungen
+linear: Die Wärmekurve blendet aus, Drive nutzt dort die weichere
+Begrenzung von Warm. Abklingende Fahnen und Bloom behalten die volle
+Sättigung.
+
+| Anteil des stärksten Tons nach 24 s Hold (Absorb 10 Uhr) | Sanft | Warm vorher → jetzt | Drive vorher → jetzt |
+|---|---|---|---|
+| Akkord, Size 10 Uhr | 86 → 50 % | 78 → 58 % | 82 → 58 % |
+| Akkord, Size 12 Uhr | 51 → 63 % | 100 → 69 % | 100 → 69 % |
+| lauter Rauschstoß, Size 10 Uhr | 4 → 6 % | 41 → 16 % | 95 → 15 % |
+| lauter Rauschstoß, Size 12 Uhr | 3 → 1 % | 33 → 6 % | 16 → 7 % |
+
+Ein Akkord klingt in wenigen Moden, deshalb ist Sanft der Vergleich: Warm
+und Drive liegen jetzt höchstens 8 Prozentpunkte darüber, vorher bis zu 49.
+Laute Drive-Holds sacken nicht mehr ab: in den ersten 6 s −0,2 dB statt
+−3,9 dB.
+
+**Was sich dadurch noch ändert:**
+- **Warm- und Drive-Holds** färben nicht mehr selbst. Sie klingen wie
+  Sanft und dunkeln wie bisher langsam ab. Gehaltene Akkorde, die vorher
+  auf eine Mode trafen, sind dadurch auch etwas leiser (Sanft-Hold eines
+  Akkords bei Size 10 Uhr: −25 statt −19 dBFS).
+- **Bloom** ist unverändert: Ganz rechts wird die Schleife lauter als 1,
+  und mit Sanft und Warm endet der Drone, wie vorher, meist in einem Ton.
+  Drive bleibt dort rau und breit.
+- **Hold mit tiefen Körnern:** Über drei Zufallsfolgen gemittelt ändert er
+  sich in 10 s um 3,35 dB statt 3,06 dB. Der Test nimmt jetzt diesen
+  Mittelwert; die eine bisher getestete Folge war ein günstiger Fall für
+  die alte Matrix.
+- **Size-Fahrten:** Der Klick-Wert steigt bei Absorb 10 Uhr von 5,7 auf
+  6,1. Ein Klick läge über 10, die Testgrenze ist jetzt 6,5.
+- **Nachklingen:** In kleinen, stark gedämpften Räumen (Size 10 Uhr,
+  Absorb 1 Uhr) etwas mehr (Spitzenwert 1,47 → 1,66), in mittleren
+  weniger (1,54 → 1,42).
+- **Echodichte:** Bei Size 1 Uhr mit Absorb links ist der Hall nach
+  586 statt 433 ms voll dicht. Mit Diffusion (Absorb ab 10 Uhr) ist er es
+  unverändert nach 26 ms.
+- **Aliasing-Test:** Bei Drive zählt jetzt nur, was unter 20 kHz liegt. Der
+  5. Oberton eines 5-kHz-Tons faltet an der Halbband-Kante von 25 auf
+  23 kHz, das hört niemand. Hörbare Produkte bleiben unter −66 dB.
+
+Zwei neue Tests halten beide Fehler fest. Mit dem alten Stand schlagen sie
+fehl (16,3 dB, 95 % in einem Ton), mit dem neuen bestehen sie.
+
+| Datei | Worauf achten |
+|---|---|
+| `01_grundeinstellung_melodie__vorher_jetzt.mp3` | Melodie, Size/Decay 12 Uhr, Absorb links: brummt eine tiefe Mode mit? |
+| `02_grundeinstellung_clap__vorher_jetzt.mp3` | Clap, nur Hall: Hört man vorher einen Ton bei etwa 164 Hz? |
+| `03_kleiner_raum_drums__vorher_jetzt.mp3` | Drums, Size 9 Uhr, Absorb 8:30: Klingt die Snare vorher nach einer Röhre (384 Hz)? |
+| `04_mittlerer_raum_akkord__vorher_jetzt.mp3` | Akkord, Size 10:30, Decay 2 Uhr: Singt eine Frequenz länger als die anderen? |
+| `05_warm_hold_akkord_kleiner_raum__vorher_jetzt.mp3` | Warm, Hold, Size 10 Uhr: Bleibt der Akkord ein Akkord? (30 s je Teil) |
+| `06_drive_hold_akkord_mittlerer_raum__vorher_jetzt.mp3` | Drive, Hold, Size 12 Uhr: Vorher wird daraus nach einigen Sekunden ein Sinus, der pumpt. |
+
+## Feedback-Runde 3: Körner bei voller Speed, Pre-Delay auf dem Schalter
+
+Rückmeldung: Die Körner klingen bei voll aufgedrehter Speed sehr kaputt.
+Pre-Delay lieber auf den Kippschalter.
+
+**Körner:** Bei 256 Hz entstehen pro Sekunde und Leitung 256 Körner. Mit
+den 1,5-ms-Blenden aus Runde 2 und zufälligen Kornlängen wurde ein Ton dort
+fast nur noch Knistern: Die Höhen zwischen 1,5 und 6 kHz lagen nur 8 dB
+unter dem Ton (vor Runde 2: 18 dB). Jetzt werden die Blenden ab 45 Hz
+(2 Uhr) mit Speed länger und die Kornlängen gleichmäßiger, bis die Körner
+ganz rechts wieder voll überlappen. Der Übergang folgt der dritten Potenz
+der Oktavlage, die Rauheit steigt also gleichmäßig an, statt in der Mitte
+einen Buckel zu machen. Bis 2 Uhr bleibt alles wie in Runde 2. Jedes Korn
+behält die Blende, mit der es begonnen hat: Ein Speed-Sprung schaltet
+nichts mitten im Korn um.
+
+| Höhen (1,5–6 kHz) re. Ton, Sinus 440 Hz, Depth 3:30 | 21 Hz | 45 Hz | 74 Hz | 100 Hz | 155 Hz | 256 Hz |
+|---|---|---|---|---|---|---|
+| vor Runde 2 | −39 | −37 | −34 | −31 | −26 | −18 |
+| Runde 2 | −35 | −26 | −22 | −18 | −13 | −8,5 |
+| jetzt | −35 | −26 | −24 | −25 | −22 | −19 |
+
+Kompromiss: Voll überlappende Körner verlieren mehr Energie (die Summe
+zweier unabhängiger Lesungen ist leiser als jede einzelne). Ein Hold mit
+tiefen Körnern bei voller Speed verliert in großen Räumen jetzt etwa
+3–5 dB in 10 s in den Tiefen (Runde 2: unter 1 dB, vor Runde 2: 1–3 dB).
+
+**Pre-Delay auf dem Schalter, Mix auf dem Regler:**
+- BND / LRP / JMP: 10, 50 oder 250 ms. Die Beispiel-Settings des Vorbilds
+  nutzen 7 ms (Coffin, Plate), 40–60 ms (Room, Hall, Ambient) und
+  210–500 ms (Reverse, Heaven).
+- Umschalten blendet in 30 ms von der alten zur neuen Verzögerung über.
+  Ein Gleiten (wie beim Drehen des alten Reglers) hätte bei jedem Umlegen
+  einen Bandjauler erzeugt, im Test lag dabei die Energie neben dem Ton bei
+  −12 dB, mit Überblendung bei −44 dB.
+- Mit Reverse stellt der Schalter die Stücklänge ein: 114, 210 oder
+  385 ms. Die Kurve beginnt jetzt bei 100 statt 42 ms, sonst wäre die
+  kürzeste Stufe ein 52-ms-Stottern.
+- Mix sitzt wieder stufenlos auf Blend (Werte der Beispiel-Settings:
+  10:30 statt 35 %, 1:30 statt 65 %, ganz rechts statt 100 %).
+- Pre-Delay folgt keiner CV mehr (Schalter haben am Versio keinen
+  CV-Eingang). Dafür folgt jetzt Mix der Blend-CV.
+
+| Datei | Worauf achten |
+|---|---|
+| `01_koerner_voll_melodie__vorher_jetzt.mp3` | Melodie, Hall, Depth 3:30, Speed ganz rechts: kaputt oder gleichmäßig? |
+| `02_koerner_sweep_melodie__vorher_jetzt.mp3` | Speed fährt in 12 s von 12 Uhr bis ganz rechts: steigt die Rauheit gleichmäßig? |
+| `03_predelay_schalter_drums__vorher_jetzt.mp3` | Drums, Room; vorher dreht der Regler in Sprüngen 10 → 50 → 250 ms (Jaulen), jetzt wird der Schalter umgelegt. |
+
 ## Feedback-Runde 2: Resonanzen, rauere Körner, Lautstärke
 
 Rückmeldung nach dem Paper-Abgleich: Die 4-Leitungs-Version klingt zum Teil
@@ -71,7 +214,8 @@ war, alle Abweichungen anzugleichen. Den Abgleich im Detail zeigt
 [research.md](research.md), „Aussagen des Papers“.
 
 **Was jetzt wie beim Vorbild ist:**
-- **4 Leitungen** mit einer Hadamard-Matrix statt 8 in zwei Gruppen. Die
+- **4 Leitungen** mit einer Hadamard-Matrix statt 8 in zwei Gruppen (seit
+  Runde 4 eine ebenso verlustfreie Matrix ohne Selbstrückkopplung). Die
   8-Leitungs-Version gibt es noch als Vergleichs-Build
   (`-DAETHER_FDN_LINES=8`).
 - **Dämpfung:** ein Tiefpass 1. Ordnung pro Leitung, für alle gleich
@@ -107,6 +251,8 @@ war, alle Abweichungen anzugleichen. Den Abgleich im Detail zeigt
   kleinen Räumen einzelne Frequenzen etwas länger stehen als 8 Leitungen
   (auch mit 0,7 kaum besser). Wenn dich das stört: Absorb etwas weiter
   rechts, Depth etwas aus der Mitte, oder wir gehen zurück auf 8 Leitungen.
+  (Runde 4: Die Hauptursache war die Selbstrückkopplung der Matrix, siehe
+  oben.)
 - **Warm und Drive** färben jetzt mit ungeraden Obertönen, also eher
   „Röhre/Band“ als „Transistor-warm“. Laute Drive-Holds sacken in 4 s um
   bis zu 1,5 dB ab und pendeln sich dann ein.

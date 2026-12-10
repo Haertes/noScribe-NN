@@ -11,6 +11,9 @@
 // A new segment length is taken only when a segment starts, so knob and CV
 // changes never click. Switching reverse on/off crossfades (equal power,
 // 20 ms) between the forward pre-delay and the reversed signal.
+// A Jump() (the Pre-Delay switch) crossfades the forward read from the old
+// delay to the new one (equal power, 30 ms) instead of gliding through the
+// delays in between.
 #pragma once
 
 #include <cstddef>
@@ -37,6 +40,11 @@ class PreDelay
     void Process(float* l, float* r, size_t n, float delay, bool reverse = false,
                  float reverse_len = 0.f);
 
+    // The next Process() call jumps to its `delay` with a crossfade instead
+    // of a ramp. Jumping() is true until that crossfade has finished.
+    void Jump() { jump_pending_ = true; }
+    bool Jumping() const { return jump_pending_ || jump_pos_ < 1.f; }
+
     // Telemetry: 0 = forward, 1 = reverse (crossfade position) and the
     // phase of head A within its segment (0..1).
     float ReverseMix() const { return rev_mix_; }
@@ -46,7 +54,7 @@ class PreDelay
                                   : 0.f;
     }
 
-    static constexpr uint32_t kRevMin = 2016;  // 42 ms at 48 kHz
+    static constexpr uint32_t kRevMin = 2016;  // 42 ms at 48 kHz (the knob curve starts at 100 ms)
     static constexpr uint32_t kRevMax = 24000; // 500 ms
 
   private:
@@ -66,6 +74,10 @@ class PreDelay
     float     delay_    = 0.f;
     float     rev_mix_  = 0.f;
     float     fade_inc_ = 0.f;
+    float     jump_from_    = 0.f;  // old delay during a jump crossfade
+    float     jump_pos_     = 1.f;  // 0..1, 1 = no jump in progress
+    float     jump_inc_     = 0.f;
+    bool      jump_pending_ = false;
     uint32_t  rev_len_  = kRevMax; // target, taken at segment starts
     bool      heads_on_ = false;
     bool      first_    = true;

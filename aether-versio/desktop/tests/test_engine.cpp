@@ -294,10 +294,12 @@ void TestSizeClicks()
         const double pk    = std::max(Peak(out.l), Peak(out.r));
         char         msg[160];
         std::snprintf(msg, sizeof msg,
-                      "absorb %.1f: impulsiveness %.1f (< 6; a click scores > 10), peak %.2f (< 0.8); "
+                      "absorb %.1f: impulsiveness %.1f (< 6.5; a click scores > 10), peak %.2f (< 0.8); "
                       "worst HF burst %.0f dB",
                       absorb, click, pk, hf);
-        Check(click < 6.0 && pk < 0.8 && AllFinite(out), msg); // the limiter may just touch
+        // The mode pattern decides how busy the glide sounds: 5.2..5.7 with
+        // the Hadamard mix, 5.3..6.1 with the zero-diagonal mix (no clicks).
+        Check(click < 6.5 && pk < 0.8 && AllFinite(out), msg); // the limiter may just touch
     }
     {
         auto       box = MakeEngine(kSr);
@@ -591,6 +593,39 @@ void TestRinging()
         hold_ok = hold_ok && p2 < p1 + 2.0 && std::fabs(ch) < 2.0;
     }
     Check(hold_ok, "hold: treble stays as even as at the start (+2 dB), 6 kHz band within 2 dB over 10 s");
+
+    // Single modes standing out of the late tail (feedback round 4): with the
+    // Hadamard mix every line fed half of itself back, four strong combs whose
+    // low modes rang out by up to 16 dB above their neighbours in small and
+    // medium rooms. Without self-feedback (fdn.cpp) they stay below ~13 dB.
+    std::printf("  loudest mode vs. its neighbours (impulse, Decay 0.6, late tail):\n");
+    double worst = 0.0, sum = 0.0;
+    int    count = 0;
+    for(float s : {0.2f, 0.35f, 0.5f})
+    {
+        std::printf("   size %.2f:", s);
+        for(float a : {0.f, 0.15f, 0.3f})
+        {
+            auto       box = MakeEngine(kSr);
+            const auto out = Run(*box.engine, MakeImpulse(kSr).audio, Frames(2.6), Static(WetOnly(s, 0.6f, a)), kSr);
+            const double ref = Rms(out.l, Frames(0.15), Frames(0.25));
+            size_t       end = Frames(0.6);
+            while(end < Frames(2.4) && Rms(out.l, end, end + Frames(0.1)) > ref * 0.01)
+                end += Frames(0.1);
+            end = std::max(end, Frames(0.5) + 20000);
+            double     at  = 0.0;
+            const double p = ModeProminenceDb(out, kSr, Frames(0.5), end, &at);
+            std::printf("  absorb %.2f %4.1f dB @ %5.0f Hz", a, p, at);
+            worst = std::max(worst, p);
+            sum += p;
+            count++;
+        }
+        std::printf("\n");
+    }
+    char msg[160];
+    std::snprintf(msg, sizeof msg, "no single mode stands out: worst %.1f dB (< 14), mean %.1f dB (< 11)", worst,
+                  sum / count);
+    Check(worst < 14.0 && sum / count < 11.0, msg);
 }
 
 // Pre-Delay: the wet onset follows the curve, the dry path is never delayed,
@@ -647,6 +682,55 @@ void TestPreDelay()
     char msg[128];
     std::snprintf(msg, sizeof msg, "Pre-Delay jumps 7 <-> 500 ms and 2 Hz sweep: impulsiveness %.1f (< 6)", click);
     Check(click < 6.0 && AllFinite(out), msg);
+
+    {
+        // The switch steps: 10 / 50 / 250 ms.
+        bool steps_ok = true;
+        for(int pos = 0; pos < 3; pos++)
+        {
+            aether::Controls c = WetOnly(0.f, 0.5f, 0.3f);
+            c.predelay         = aether::params::PreDelayFromSwitch(pos);
+            auto         b     = MakeEngine(kSr);
+            const auto   o     = Run(*b.engine, MakeImpulse(kSr).audio, Frames(1.0), Static(c), kSr);
+            const double pk    = std::max(Peak(o.l), Peak(o.r));
+            size_t       onset = 0;
+            while(onset < o.l.size() && std::fabs(o.l[onset]) < 1e-3 * pk && std::fabs(o.r[onset]) < 1e-3 * pk)
+                onset++;
+            const double ms = 1000.0 * static_cast<double>(onset) / kSr - 50.0;
+            std::printf("  switch position %d: onset %6.1f ms (step %6.1f ms)\n", pos, ms,
+                        static_cast<double>(aether::params::kPreDelayStepMs[pos]));
+            steps_ok = steps_ok && std::fabs(ms - aether::params::kPreDelayStepMs[pos]) < 0.5;
+        }
+        Check(steps_ok, "switch steps: wet onset within 0.5 ms of 10 / 50 / 250 ms");
+    }
+    {
+        // Flipping the switch crossfades: no tape swoosh (the pitch of a sine
+        // stays put; a glide would smear it far off), no click.
+        const auto tone  = MakeSine(kSr, 440.f, 6.f, -24.f);
+        double     other[2];
+        double     clk = 0.0;
+        for(int flip = 0; flip < 2; flip++)
+        {
+            auto       b = MakeEngine(kSr);
+            const auto o = Run(*b.engine, tone.audio, Frames(6),
+                               [flip](double t, aether::Controls& c) {
+                                   c                 = WetOnly(0.f, 0.f, 0.f);
+                                   const int seq[4]  = {0, 1, 2, 1};
+                                   c.predelay        = aether::params::PreDelayFromSwitch(
+                                       flip ? seq[static_cast<int>(t / 0.3) % 4] : 1);
+                               },
+                               kSr);
+            other[flip] = AnalyzeTone(o.l, kSr, Frames(1.5), 440.0, 60.0).other_db;
+            if(flip)
+                clk = std::max(MaxClickScore(o.l, kSr, Frames(0.5), Frames(6)),
+                               MaxClickScore(o.r, kSr, Frames(0.5), Frames(6)));
+        }
+        char m2[160];
+        std::snprintf(m2, sizeof m2,
+                      "switch flips every 0.3 s on a sine: off-pitch energy %.1f dB (static %.1f, < -30), impulsiveness %.1f (< 6)",
+                      other[1], other[0], clk);
+        Check(other[1] < -30.0 && clk < 6.0, m2);
+    }
 }
 
 // Tilt: exact bypass at the centre, strong opposite shelves at the ends
@@ -1079,22 +1163,31 @@ void TestModulation()
     }
     {
         // Held tails keep their level under deep modulation (medium Speed).
+        // An octave band holds only a few modes, so one burst is luck: the
+        // change is averaged over three bursts.
         double worst = 0.0;
         for(float dp : {0.1f, 0.85f})
         {
-            auto       box   = MakeEngine(kSr);
-            const auto burst = MakeWhiteNoise(kSr, 0.3f, -20.f, 11);
-            const auto out = Run(*box.engine, burst.audio, Frames(13), Static(Modded(0.5f, 0.91f, 0.f, dp, kSpeedMed)), kSr);
-            for(double hz : {250.0, 1000.0})
+            double change[2] = {};
+            for(uint32_t seed : {11u, 3u, 7u})
             {
-                const auto   b  = BandPass(out, kSr, hz);
-                const double e1 = Rms(b.l, Frames(2), Frames(3)) + Rms(b.r, Frames(2), Frames(3));
-                const double e2 = Rms(b.l, Frames(12), Frames(13)) + Rms(b.r, Frames(12), Frames(13));
-                worst           = std::max(worst, std::fabs(ToDb(e2 / e1)));
+                auto       box   = MakeEngine(kSr);
+                const auto burst = MakeWhiteNoise(kSr, 0.3f, -20.f, seed);
+                const auto out
+                    = Run(*box.engine, burst.audio, Frames(13), Static(Modded(0.5f, 0.91f, 0.f, dp, kSpeedMed)), kSr);
+                int band = 0;
+                for(double hz : {250.0, 1000.0})
+                {
+                    const auto   b  = BandPass(out, kSr, hz);
+                    const double e1 = Rms(b.l, Frames(2), Frames(3)) + Rms(b.r, Frames(2), Frames(3));
+                    const double e2 = Rms(b.l, Frames(12), Frames(13)) + Rms(b.r, Frames(12), Frames(13));
+                    change[band++] += ToDb(e2 / e1) / 3.0;
+                }
             }
+            worst = std::max(worst, std::max(std::fabs(change[0]), std::fabs(change[1])));
         }
         char msg[128];
-        std::snprintf(msg, sizeof msg, "hold (Decay 0.91) with deep modulation: 250 Hz / 1 kHz change %.2f dB over 10 s (< 4)",
+        std::snprintf(msg, sizeof msg, "hold (Decay 0.91) with deep modulation: 250 Hz / 1 kHz change %.2f dB over 10 s (mean of 3, < 4)",
                       worst);
         Check(worst < 4.0, msg);
     }
@@ -1149,6 +1242,27 @@ void TestModulation()
         Check(worst < 0.3, msg);
     }
     {
+        // Fast grains get smoother (listening test: 1.5 ms fades at 256 Hz
+        // turned a tone into broadband crackle). Treble splatter of a sine,
+        // 3 kHz octave re. 440 Hz, deep grains (3:30) at 2:00 and fully CW.
+        const auto tone = MakeSine(kSr, 440.f, 6.f, -18.f);
+        double     hf[2];
+        const float sp[2] = {kSpeedFast, 1.f};
+        for(int k = 0; k < 2; k++)
+        {
+            auto       b = MakeEngine(kSr);
+            const auto o = Run(*b.engine, tone.audio, Frames(6), Static(Modded(0.7f, 0.7f, 0.3f, 0.85f, sp[k])), kSr);
+            const auto a = BandPass(o, kSr, 3000.0), f = BandPass(o, kSr, 440.0);
+            hf[k]        = ToDb((Rms(a.l, Frames(3), Frames(6)) + Rms(a.r, Frames(3), Frames(6)))
+                                / (Rms(f.l, Frames(3), Frames(6)) + Rms(f.r, Frames(3), Frames(6))));
+        }
+        char msg[160];
+        std::snprintf(msg, sizeof msg,
+                      "fast grains stay smooth: 3 kHz re. tone %.1f dB at 45 Hz, %.1f dB at 256 Hz (< -30, rise < 8 dB)",
+                      hf[0], hf[1]);
+        Check(hf[1] < -30.0 && hf[1] - hf[0] < 8.0, msg);
+    }
+    {
         // Depth and Speed moves on a sustained sine: glides, no clicks.
         const auto sine = MakeSine(kSr, 440.f, 12.f, -24.f);
         auto       box  = MakeEngine(kSr);
@@ -1173,7 +1287,7 @@ void TestModulation()
         const double click = std::max(MaxClickScore(out.l, kSr, Frames(0.5), Frames(12)),
                                       MaxClickScore(out.r, kSr, Frames(0.5), Frames(12)));
         char         msg[128];
-        // Deep grains switch between unrelated delays with 4 ms fades: on a
+        // Deep grains switch between unrelated delays with short fades: on a
         // pure sine that alone scores ~8 (granular by design; a click > 10).
         std::snprintf(msg, sizeof msg, "Depth jumps 0 <-> 1 and Speed jumps: impulsiveness %.1f (< 9)", click);
         Check(click < 9.0 && AllFinite(out), msg);
@@ -1385,7 +1499,7 @@ void TestReverse()
                               MaxClickScore(out.r, kSr, Frames(0.5), Frames(12))});
         }
         char msg[128];
-        std::snprintf(msg, sizeof msg, "toggling every 0.37 s, length 42 <-> 500 ms every 0.53 s: impulsiveness %.1f (< 6)",
+        std::snprintf(msg, sizeof msg, "toggling every 0.37 s, length 100 <-> 500 ms every 0.53 s: impulsiveness %.1f (< 6)",
                       worst);
         Check(worst < 6.0, msg);
     }
@@ -1655,11 +1769,15 @@ void TestCharacter()
         // there are held modes, not distortion): the hold checks use h3.
         Check(sp[0][0].harmonics_db > -55.0 && sp[0][0].harmonics_db < -38.0 && sp[0][1].h[3] < -50.0,
               "soft: gentle harmonics on a loud tail (-55..-38 dB), clean hold (h3 < -50 dB)");
-        Check(sp[1][0].harmonics_db > sp[0][0].harmonics_db + 6.0 && sp[1][0].h[3] > sp[1][0].h[2] + 20.0
-                  && sp[1][1].h[3] > sp[0][1].h[3] + 6.0,
-              "warm: > 6 dB more than soft, odd (h3 > h2 + 20 dB); h3 on hold > soft + 6 dB");
-        Check(sp[2][0].harmonics_db > -40.0 && sp[2][0].h[3] > -45.0 && sp[2][1].harmonics_db > -40.0,
+        Check(sp[1][0].harmonics_db > sp[0][0].harmonics_db + 6.0 && sp[1][0].h[3] > sp[1][0].h[2] + 20.0,
+              "warm: > 6 dB more than soft, odd (h3 > h2 + 20 dB)");
+        Check(sp[2][0].harmonics_db > -40.0 && sp[2][0].h[3] > -45.0,
               "drive: dense harmonics (> -40 dB, h3 > -45 dB) already at decay 0.6");
+        // On the hold plateau the loop stays linear below Warm's knee in all
+        // three modes (kCharacter): a held chord keeps its notes instead of
+        // ending as the loudest one.
+        Check(sp[1][1].h[3] < -50.0 && sp[2][1].h[3] < -50.0 && std::fabs(sp[2][1].h[3] - sp[0][1].h[3]) < 3.0,
+              "warm, drive: clean hold like soft (h3 < -50 dB)");
     }
 
     std::printf("Character: aliasing (sine -1 dBFS, size 0.5, decay 0.6, absorb 0)\n");
@@ -1678,7 +1796,11 @@ void TestCharacter()
                     auto c      = WetOnly(0.5f, 0.6f, 0.f);
                     c.character = ch;
                     const auto out = Run(*box.engine, tone.audio, Frames(7), Static(c), kSr);
-                    other[os]      = AnalyzeTone(out.l, kSr, Frames(3), hz).other_db;
+                    const auto ts  = AnalyzeTone(out.l, kSr, Frames(3), hz);
+                    // With OS: what can be heard. Products above 20 kHz (the
+                    // 5 kHz tone's 5th harmonic folds from 25 to 23 kHz at
+                    // the halfband's edge) are not aliasing anyone hears.
+                    other[os]      = os == 1 ? ts.other_audible_db : ts.other_db;
                 }
                 worst_os = std::max(worst_os, other[1]);
                 if(hz == 15000.f)
@@ -1689,8 +1811,8 @@ void TestCharacter()
             }
             char msg[192];
             std::snprintf(msg, sizeof msg,
-                          "%s: non-harmonic products with 2x OS worst %.1f dB (< -60); 15 kHz %.1f dB vs %.1f dB "
-                          "without OS",
+                          "%s: audible non-harmonic products (< 20 kHz) with 2x OS worst %.1f dB (< -60); 15 kHz "
+                          "%.1f dB vs %.1f dB without OS",
                           kCharName[ch], worst_os, os15, raw15);
             Check(worst_os < -60.0 && os15 < raw15 - 20.0, msg);
         }
@@ -1782,6 +1904,44 @@ void TestCharacter()
         std::snprintf(msg, sizeof msg, "bloom levels within 6 dB of soft (warm %+.1f, drive %+.1f dB)",
                       bloom_db[1] - bloom_db[0], bloom_db[2] - bloom_db[0]);
         Check(std::fabs(bloom_db[1] - bloom_db[0]) < 6.0 && std::fabs(bloom_db[2] - bloom_db[0]) < 6.0, msg);
+    }
+
+    std::printf("Character: Warm / Drive holds keep many modes (absorb 0.3, share of the strongest tone after 24 s)\n");
+    {
+        // Saturation that keeps a loop at its level favours the loudest mode
+        // on every pass; on the hold plateau the loop stays linear now
+        // (kCharacter). Before, Warm and Drive holds of a chord ended at
+        // 78..100 % in one tone and a loud noise burst on Drive at 95 %. A
+        // chord rings in few modes anyway, so it is compared with Soft.
+        double worst_noise = 0.0, worst_chord = -1.0;
+        for(float s : {0.3f, 0.5f})
+        {
+            double share[3][2];
+            for(int ch = 0; ch < 3; ch++)
+            {
+                for(int sig = 0; sig < 2; sig++)
+                {
+                    auto       box = MakeEngine(kSr);
+                    const auto in  = sig ? MakeChordStab(kSr) : MakeWhiteNoise(kSr, 0.3f, -3.f, 11);
+                    auto       c   = WetOnly(s, 0.91f, 0.3f);
+                    c.character    = ch;
+                    const auto out = Run(*box.engine, in.audio, Frames(26), Static(c), kSr);
+                    share[ch][sig] = DominantToneShare(out.l, kSr, Frames(24));
+                }
+                std::printf("  %s size %.1f: loud noise burst %3.0f %%, chord %3.0f %%\n", kCharName[ch], s,
+                            100.0 * share[ch][0], 100.0 * share[ch][1]);
+                if(ch > 0)
+                {
+                    worst_noise = std::max(worst_noise, share[ch][0]);
+                    worst_chord = std::max(worst_chord, share[ch][1] - share[0][1]);
+                }
+            }
+        }
+        char msg[160];
+        std::snprintf(msg, sizeof msg,
+                      "no hold collapses into one tone: noise worst %.0f %% (< 50 %%), chord worst %+.0f %% vs soft (< +15)",
+                      100.0 * worst_noise, 100.0 * worst_chord);
+        Check(worst_noise < 0.5 && worst_chord < 0.15, msg);
     }
 
     std::printf("Character: switching modes on a loud held tail\n");

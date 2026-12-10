@@ -44,8 +44,12 @@ constexpr float kSizeGlideTau  = 0.002f; // s
 // ----------------------------------------------------------- Pre-Delay ----
 // Exponential 7..500 ms (12:00 = ~59 ms), independent of Size. Delays the
 // whole wet path (early reflections and tail), never the dry signal.
-// Changes glide like Size: a fast move bends the pitch of what is in the
-// buffer (up to -1 octave / +7 semitones), it never clicks.
+// On the module Pre-Delay sits on the three-way switch (BND/LRP/JMP):
+// short, medium, long (kPreDelayStepMs). A step of the control by more than
+// kPreDelayJump within one block (a switch flip) crossfades from the old
+// delay to the new one (30 ms, see predelay.h). Smaller changes (a CV, the
+// engine's own tests) glide like Size: a fast move bends the pitch of what
+// is in the buffer (up to -1 octave / +7 semitones), it never clicks.
 constexpr float kPreDelayMinMs     = 7.f;
 constexpr float kPreDelayMaxMs     = 500.f;
 constexpr float kPreDelayMaxSlew   = 4.f;    // samples per sample
@@ -71,11 +75,24 @@ inline float PreDelaySamples(float predelay, float sample_rate)
            * std::pow(kPreDelayMaxMs / kPreDelayMinMs, Clamp(predelay, 0.f, 1.f));
 }
 
+constexpr float kPreDelayStepMs[3] = {10.f, 50.f, 250.f};
+constexpr float kPreDelayJump      = 0.1f; // share of the control range per block
+
+// Control value (0..1 on the curve above) for a switch position 0 / 1 / 2.
+inline float PreDelayFromSwitch(int position)
+{
+    const float ms = kPreDelayStepMs[position < 0 ? 0 : (position > 2 ? 2 : position)];
+    return std::log(ms / kPreDelayMinMs) / std::log(kPreDelayMaxMs / kPreDelayMinMs);
+}
+
 // ------------------------------------------------------------- Reverse ----
-// With Reverse on, the Pre-Delay knob sets the length of the reversed
-// segments instead: exponential 42..500 ms (12:00 = ~145 ms). The reversed
-// audio replaces the pre-delayed signal at the input of the reverb.
-constexpr float kReverseMinMs = 42.f;
+// With Reverse on, the Pre-Delay setting sets the length of the reversed
+// segments instead: exponential 100..500 ms on the same control (switch:
+// 114 / 210 / 385 ms). The inspiration starts at 42 ms; with only three
+// steps the short one would stutter (52 ms pieces), so the curve starts
+// higher. The reversed audio replaces the pre-delayed signal at the input
+// of the reverb.
+constexpr float kReverseMinMs = 100.f;
 constexpr float kReverseMaxMs = 500.f;
 
 inline float ReverseSamples(float predelay, float sample_rate)
@@ -377,32 +394,38 @@ inline float SpeedForRate(float hz)
 // changes the decay or a held drone's level: it only adds harmonics, more the
 // louder the tail. Then a bounded curve: linear up to the knee, the cubic
 // soft clip up to the ceiling.
-//   Soft : gentle warmth on loud tails; the AGC levels the loop. On the
-//          hold plateau the cubic fades out: in a held loop even a tiny
-//          nonlinearity lets the loudest modes win over thousands of passes
-//          (small rooms: hundreds per second), so the hold would sink.
-//          Soft holds exactly; Warm and Drive let held drones evolve.
+//   Soft : gentle warmth on loud tails; the AGC levels the loop.
 //   Warm : stronger cubic, lower knee and ceiling: rounder, denser drones.
 //   Drive: low knee and ceiling: loud tails and drones are shaped by the
 //          saturator; the AGC threshold sits higher so it lets it work.
+// On the hold plateau the cubic fades out in every mode and Drive's bounded
+// curve opens to Warm's. Any saturation that keeps a lossless loop at its
+// level favours the loudest mode: it compresses each mode by its own level
+// (cubic: 3/4 A_i^2) but by the others' twice as much (3/2 A_j^2), and the
+// level it keeps goes back to all modes alike. Over the thousands of passes
+// of a hold (small rooms: over a hundred per second) that adds up until one
+// sine holds the whole drone: with the cubic kept on hold, Warm and Drive
+// holds of a chord ended at 78..100 % in one tone within 5..30 s, even when
+// it only counted per second. Without it a held chord keeps its notes
+// (as with Soft), and Drive's low knee no longer lets the hold sink by
+// 5..10 dB towards it. Decaying tails and bloom keep the full curve.
 struct CharacterCurve
 {
-    float knee, ceil;    // bounded curve
-    float c3;            // level-neutral cubic
-    float agc_scale;     // loop AGC threshold multiplier
-    float hold_warmth;   // share of the cubic kept on the hold plateau
+    float knee, ceil;           // bounded curve
+    float c3;                   // level-neutral cubic
+    float agc_scale;            // loop AGC threshold multiplier
+    float hold_knee, hold_ceil; // bounded curve on the hold plateau
     // Least loop lowpass pole on hold and in bloom. Like in the inspiration,
-    // the lowpass balances the harmonics the cubic adds; with Absorb fully
-    // left it would be off, and on a held drone one tone would then win over
-    // the others within seconds (its harmonics pile up instead of being
-    // absorbed). 0.01 loses < 0.2 dB per pass at the very top: the drone
-    // darkens slowly instead.
+    // the lowpass balances the harmonics the curve adds; with Absorb fully
+    // left it would be off, and a held or blooming drone would pile up its
+    // harmonics instead of absorbing them. 0.01 loses < 0.2 dB per pass at
+    // the very top: the drone darkens slowly instead.
     float lp_floor;
 };
 constexpr CharacterCurve kCharacter[3] = {
-    {0.6f, 1.0f, 0.7f, 1.0f, 0.f, 0.f},     // Soft
-    {0.35f, 0.8f, 2.2f, 1.0f, 0.5f, 0.01f}, // Warm
-    {0.06f, 0.4f, 4.0f, 1.6f, 0.7f, 0.01f}, // Drive
+    {0.6f, 1.0f, 0.7f, 1.0f, 0.6f, 1.0f, 0.f},      // Soft
+    {0.35f, 0.8f, 2.2f, 1.0f, 0.35f, 0.8f, 0.01f},  // Warm
+    {0.06f, 0.4f, 4.0f, 1.6f, 0.35f, 0.8f, 0.01f},  // Drive
 };
 
 // 1 on the hold plateau, 0 well below it and in full bloom, with short
@@ -427,15 +450,8 @@ inline const CharacterCurve& Character(int c)
 }
 
 // ----------------------------------------------------------------- Mix ----
-// Mix sits on the three-way switch (BND/LRP/JMP): a little, a lot, wet only
-// (for a send/return or reverse-only use). Equal-power law; a switch change
-// glides over ~20 ms.
-constexpr float kMixSteps[3] = {0.35f, 0.65f, 1.0f};
-
-inline float MixFromSwitch(int position)
-{
-    return kMixSteps[position < 0 ? 0 : (position > 2 ? 2 : position)];
-}
+// Mix sits on the Blend knob: dry only (left) to wet only (right), equal-power
+// law, smoothed at ~20 Hz.
 
 inline void EqualPowerMix(float mix, float& dry_gain, float& wet_gain)
 {

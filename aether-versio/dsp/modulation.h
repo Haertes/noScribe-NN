@@ -17,7 +17,9 @@
 //    grain plays alone and only fades into the next one over 1.5 ms (raised
 //    cosine, at least 2 % of the grain): every change leaves a little grit.
 //    Grain lengths vary at random between 1/2 and 2x the nominal one, so the
-//    changes come irregularly (noisy, not buzzing). The weights always sum
+//    changes come irregularly (noisy, not buzzing). Above ~45 Hz the fades
+//    grow and the jitter fades out, up to fully overlapping grains at the
+//    top of the Speed range (smooth noise sidebands instead of crackle). The weights always sum
 //    to 1 (passive). Where grains read unrelated audio (deep settings, high
 //    frequencies) their sum is weaker than each of them: four overlapping
 //    grains lose ~4 dB per pass there, which kills a held tail within
@@ -99,6 +101,8 @@ class Modulator
     // random delay.
     float    gph_[kLines] = {};
     float    gjit_[kLines] = {}; // clock speed of the current grain (length jitter)
+    float    gfade_[kLines] = {}; // fade share of the current grain, fixed at its start
+    bool     gfade_set_ = false;
     float    grand_[kLines][kGrainLayers] = {};
     // Base period (samples) and the two depths, all gliding.
     float    period_ = 6857.f;

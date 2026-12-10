@@ -24,7 +24,7 @@ using namespace aether;
 
 namespace
 {
-// 0.5 ms control rate at 48 kHz: Size, Pre-Delay, Decay and Absorb follow
+// 0.5 ms control rate at 48 kHz: Size, Decay and Absorb follow
 // CV up to a few hundred Hz (like the inspiration, up to ~500 Hz on Size).
 constexpr size_t kBlockSize = 24;
 
@@ -54,14 +54,14 @@ void AudioCallback(AudioHandle::InputBuffer  in,
     hw.ProcessAllControls();
 
     Controls c;
-    c.predelay  = ReadKnob(hwmap::kPreDelay);
+    c.mix       = ReadKnob(hwmap::kMix);
     c.tilt      = ReadKnob(hwmap::kTilt);
     c.decay     = ReadKnob(hwmap::kDecay);
     c.speed     = ReadKnob(hwmap::kSpeed);
     c.depth     = ReadKnob(hwmap::kDepth);
     c.size      = ReadKnob(hwmap::kSize);
     c.absorb    = ReadKnob(hwmap::kAbsorb);
-    c.mix       = params::MixFromSwitch(hwmap::SwitchToIndex(hw.sw[hwmap::kSwitchMix].Read()));
+    c.predelay  = params::PreDelayFromSwitch(hwmap::SwitchToIndex(hw.sw[hwmap::kSwitchPreDelay].Read()));
     c.character = hwmap::SwitchToIndex(hw.sw[hwmap::kSwitchCharacter].Read());
     const bool gate = hwmap::kGateActiveHigh ? hw.Gate() : !hw.Gate();
     c.reverse       = g_reverse_latch || gate;

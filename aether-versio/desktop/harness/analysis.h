@@ -90,6 +90,18 @@ RingingStats Ringing(const std::vector<float>& ir, int sample_rate, double lo_hz
 double TailPeakinessDb(const std::vector<float>& x, int sample_rate, size_t from, size_t to,
                        double lo_hz = 200.0, double hi_hz = 8000.0);
 
+// "One mode sticks out": averaged spectrum of [from, to) (both channels,
+// frames normalised), its peaks (modes) within 30 dB of the loudest between
+// 50 Hz and 12 kHz, and for each the excess over the median of the other
+// peaks within +-1/2 octave. Returns the largest excess in dB (at_hz: where).
+// Equally strong modes stay near 5..8 dB; a single ringing mode stands out.
+double ModeProminenceDb(const StereoBuffer& x, int sample_rate, size_t from, size_t to,
+                        double* at_hz = nullptr);
+
+// Share of the power of a 2^16-sample segment from `from` that lies within
+// +-4 bins of its strongest bin: ~1 when one sine holds everything.
+double DominantToneShare(const std::vector<float>& x, int sample_rate, size_t from);
+
 // Spectrum of a steady tone (Hann window, 2^17 samples from `from`):
 // RMS level of the fundamental (dBFS) and of its harmonics h2..h5 (dB re. fundamental),
 // all harmonics together, and everything that is neither – aliases,
@@ -101,6 +113,7 @@ struct ToneSpectrum
     double h[6]; // h[2]..h[5]
     double harmonics_db;
     double other_db;
+    double other_audible_db; // other_db below 20 kHz
 };
 ToneSpectrum AnalyzeTone(const std::vector<float>& x, int sample_rate, size_t from, double hz,
                          double tol_hz = 20.0);
