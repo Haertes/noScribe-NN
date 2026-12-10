@@ -9,7 +9,7 @@ GPL-Projekten wurde übernommen.
 | Quelle | Status |
 |---|---|
 | Make Noise Erbe-Verb Handbuch v2.4 und Neuauflage 2024 | vollständig gelesen, Unterschiede verglichen |
-| T. Erbe, *Building the Erbe-Verb*, ICMC 2015 (CC BY 3.0) | nur über wörtliche Zitate in Suchmaschinen (Server sperrt automatische Abrufe), siehe „Zweite Durchsicht“ |
+| T. Erbe, *Building the Erbe-Verb*, ICMC 2015 (CC BY 3.0) | Volltext gelesen (vom Nutzer bereitgestellt), siehe „Abgleich mit dem Paper“ |
 | T. Erbe, Folien *Reverb Topologies and Design* (2018) | nicht erreichbar (Zertifikat des Servers) |
 | Noise Engineering: Desmodus-Versio-Handbuch, Firmware-Swap-App, Blog | gelesen |
 | libDaisy (Versio-Klasse, Seed, System/MPU, HID, CpuLoadMeter, SDRAM, Makefile, Linker-Skript) | im Quellcode gelesen |
@@ -45,40 +45,50 @@ GPL-Projekten wurde übernommen.
 - **Plattform:** Cortex-M4 mit FPU. ADC-Rauschen auf Size/Pre-Delay war hörbar;
   gelöst durch schnelles Abtasten und kaskadierte Tiefpässe.
 
-## Zweite Durchsicht (Dezember 2026)
+## Abgleich mit dem Paper (Volltext, Dezember 2026)
 
-Das Paper ist weiterhin nicht im Volltext abrufbar (Bibliothek: Cloudflare,
-Spiegel: vom Netzwerk gesperrt), die Folien auch nicht (Erbes Server liefert
-ein Zertifikat, das sich hier nicht prüfen lässt). Suchmaschinen zitieren aber
-wörtliche Sätze aus dem Paper. Es steht unter CC BY 3.0. Neu gefunden:
+T. Erbe, *Building the Erbe-Verb: Extending the Feedback Delay Network Reverb
+for Modular Synthesizer Use*, ICMC 2015, S. 262–264. © 2015 Tom Erbe,
+CC BY 3.0. Den Volltext hat der Nutzer bereitgestellt; zuvor waren nur
+Zitate aus Suchmaschinen verfügbar.
 
-| Thema | Wortlaut (Paper) | Folge für Aether Versio |
-|---|---|---|
-| Ergodische Modulation | „Four layer granular/raised cosine envelopes on each delay line, with each grain selecting a random delay time, constrained by the modulation depth. The modulation speed is the grain creation speed.“ – „effective at breaking up resonances and pulsing, without adding any chorusing or doppler shift. At extreme settings … it imparts its own characteristic sound.“ | **Abweichung:** Aether bewegt die Leitungslängen zufällig und gleitend (Doppler, Tonhöhe schwankt). Das Vorbild liest jede Leitung mit 4 überlappenden Grains an festen Zufallspositionen: kein Doppler, sondern körniges Überblenden. Speed ist die Grain-Rate. |
-| Modulationstiefe | „The modulation depth varies from 0 to 100% of the delay time.“ | **Abweichung:** Aether begrenzt auf eine Tonhöhenschwankung von ±17/±27 Cent und höchstens 30 % der Leitung. |
-| Zyklische Modulation | „multiphase sine modulation …, with separate sine modulation for each of the four delay lines“ – „The depth of modulation is kept low to minimize chorusing effects.“ | entspricht Aether. |
-| Dämpfung | „First order low pass filters are placed in each delay branch. The filter frequencies (absorption) and the feedback gain (decay) are set uniformly for all branches of the network.“ Handbuch 2024 ergänzt: „Absorb is highly influenced by the Decay parameter. The greater the Decay setting, the more dramatic the Absorb response.“ | **Abweichung:** Aether nutzt Shelf-Filter und pro Leitung angepasste Verstärkungen (Jot), damit alle Leitungen gleich schnell abklingen und Absorb bei jeder Decay-Stellung gleich wirkt. Das Vorbild hat einfache Tiefpässe und gleiche Verstärkung: Absorb wirkt umso stärker, je länger der Hall. |
-| Decay und Unendlich | „The feedback gain (decay) is given a maximum gain of 1.25, which can quickly put the reverb network into infinite sustain. This feedback is controlled by simple saturation functions (based on a 3rd-degree chebyshev polynomial), placed before the feedback matrix. The harmonic generation of the saturation stages is balanced by the lowpass filters.“ | **Abweichung:** Das Vorbild hat kein sauberes Hold-Plateau. Unendlich entsteht immer über Verstärkung > 1, Sättigung und Tiefpass. Das Plateau und die Regelung (AGC) bei Sanft sind eigene Ergänzungen. |
-| Sättigung | 3rd-degree Chebyshev, symmetrisch | Das Vorbild erzeugt vor allem den 3. Oberton; Aether-Warm betont den 2. |
-| Diffusion | Allpass vor jeder Leitung, Verstärkung 0,0–0,8, „kept low enough to avoid audible ringing“, Längen teilerfremd | Aether: in der Schleife höchstens 0,5. |
-| Struktur | 4 Leitungen, unitäre Matrix, frühe Reflexionen als Abgriffe, Pre-Delay als „simple delay at the input“ | Aether: 8 Leitungen (dichter, „hi-fi-iger“). |
-| Steuerung | „running the ADCs at the highest possible sample rate, and downsampling with several cascaded low-pass filters“ | entspricht Aether (Glättung). |
+### Aussagen des Papers und Stand von Aether Versio
 
-Nicht dokumentiert bleiben: Umsetzung des Shimmers (das Paper ist von 2015,
-Shimmer kam laut Handbuch an das Ende des ergodischen Wegs), Interpolation,
-Filter des Tilt, genaue Leitungslängen.
+| Thema | Paper (wörtlich) | Aether Versio | Bewertung |
+|---|---|---|---|
+| Struktur | „4-delay feedback delay network“, „unitary feedback matrix … lossless“, „early reflections … as multiple taps in the delay network“ | 8 Leitungen, Hadamard in zwei gekoppelten Gruppen, 12 ER-Abgriffe | Abweichung (8 statt 4) |
+| Unendlich | „sustain indefinitely when the feedback gain is 1.0 … of importance to frozen or infinite reverb“ | Plateau mit genau 1,0 (Hold) | passt; das Plateau macht den Punkt 1,0 nur leicht treffbar |
+| Diffusion | „allpass filters are placed before each delay“, Verstärkung „0.0 to 0.8“, Längen teilerfremd, „kept under 15 milliseconds to maintain fusion“ | Allpass vor jeder Leitung, Verstärkung bis 0,5, Länge 9–17 % der Leitung (bei großen Räumen bis ~50 ms) | Abweichung |
+| Dämpfung | „first order low pass filters are placed in each delay branch. The filter frequencies (absorption) and the feedback gain (decay) are set uniformly for all branches“ | Shelf-Filter, Verstärkung und Höhendämpfung pro Leitung nach Länge (Jot) | Abweichung |
+| Size | Änderungen „as fast as 500Hz“, „football stadium“ bis „closet“, Leitungen und ER mit einem Parameter skaliert; schnell: „percussive effects“, „cymbal-like sounds“, Audiorate: FM | gemeinsame Skalierung passt; Änderungen gleiten (Ratenbegrenzung, Glättung bis 150 Hz) | Abweichung: schnelle Size-Sprünge werden weichgezeichnet |
+| Audiorate | „FM sidebands on the internal delay or absorption filters“ | Absorb und Decay mit 10 Hz geglättet | Abweichung |
+| Decay | „maximum gain of 1.25“ | bis 1,2 | Kleinigkeit |
+| Sättigung | „simple saturation functions (based on a 3rd-degree chebyshev polynomial), placed before the feedback matrix. The harmonic generation of the saturation stages is balanced by the lowpass filters.“ | pro Leitung vor der Matrix; Warm betont den 2. Oberton | weitgehend passend |
+| Ohne Sättigung | CV-Ausgang (Gesamtpegel) negativ auf Decay: „like an audio compressor with a feedback topology … control the sustain without saturation“ | Regelung (AGC) in der Schleife, bei Sanft maßgeblich | passt: eingebaute Variante dieses Patches (der Versio hat keinen CV-Ausgang) |
+| Zyklische Modulation | „separate sine modulation for each of the four delay lines“, „0 to 100% of the delay time“, Rate 0,1–30 Hz (Handbuch, spätere Firmware: 0,5–256 Hz); „kept low to minimize chorusing“ beschreibt nur übliche andere Designs | Sinus pro Leitung, aber nur ±17 Cent | Abweichung: Vorbild reicht bis zu extremen Doppler-Schwüngen |
+| Zufallsmodulation | „four layer granular/raised cosine envelopes on each delay line, with each grain selecting a random delay time, constrained by the modulation depth. The modulation speed is the grain creation speed“, „without adding any chorusing or doppler shift“; langsam: „hear the space change size“, schnell: „noise sidebands to all harmonics“; inspiriert von Gordon Mumma, *Stressed Space Palindromes* | gleitende Zufallsbewegung der Leitungslängen (Doppler), ±27 Cent | grundlegende Abweichung |
+| Pre-Delay | „simple delay“ am Eingang, Reverse „with a slight overlap to avoid clicking“ | Reverse mit zwei Leseköpfen und durchgehenden Sinus-Fenstern (ständiges Überblenden) | Abweichung: Vorbild spielt die Stücke fast unverändert rückwärts |
+| Ausgang | „three-band shelf filter“ (Handbuch: Tiefen ±12 dB, Höhen ±24 dB) | zwei Shelves, Höhen ±18 dB, Lautheitsausgleich | Kleinigkeit |
+| Steuerung | ADCs mit höchster Rate, „several cascaded low-pass filters, while at the same time rejecting outlier sample values“, Bandbreite bleibt hoch | dynamische Glättung, keine Ausreißer-Unterdrückung | Abweichung |
+| Plattform | Cortex-M4, Prototyp in Pure Data, Mathe-Funktionen als interpolierte Tabellen | Cortex-M7, Tabellen/Transzendente nur pro Block | passt |
 
-Weitere Hinweise aus dem Handbuch:
+Nicht im Paper (2015) beschrieben: Shimmer (laut Handbuch später am Ende des
+ergodischen Wegs ergänzt), Interpolation, genaue Leitungslängen, Formel der
+Sättigung, Aufbau des Tilt-Filters.
+
+### Weitere Hinweise aus dem Handbuch (v2.4 und Neuauflage 2024)
+
 - Interne Modulation „may have a very dramatic effect on the sound of the
   reverb, adding and removing energy“; wenig davon ist „useful for smoothing
   resonances and reigning in the Decay parameter“. Das passt zu Grains: Das
   Überblenden unkorrelierter Lesepositionen kostet Energie, vor allem in den
   Höhen.
-- Tilt: Tiefen ±12 dB, Höhen ±24 dB, „dramatically boosted“ (Aether: ±18 dB
-  mit Lautheitskorrektur).
+- 2024 neu: „Absorb is highly influenced by the Decay parameter. The greater
+  the Decay setting, the more dramatic the Absorb response.“ Das folgt aus
+  einfachen Tiefpässen mit gleicher Verstärkung.
+- Zyklisch: „from very subtle chorusing to extreme doppler swirls“.
 - Decay Hell: „Use the Decay knob to find the point just before the
-  Erbe-Verb feeds back infinitely“ – es gibt also einen Kipppunkt, kein
-  breites Plateau.
+  Erbe-Verb feeds back infinitely.“
 - Raumvolumen 35 bis 9,3 Mio. Kubikfuß: Kantenlänge etwa 1 : 64.
 
 ## Handbuch-Beispiele (Uhrzeit → Wert 0…1)
