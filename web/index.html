@@ -178,7 +178,12 @@ footer{color:var(--muted);font-size:14px}
 <section class="band" style="padding-top:0"><div class="wrap notes">
   <div>
     <h2>Neu in dieser Version</h2>
-    <p>Nach deinem dritten Hörtest:</p>
+    <p>Nach deinem vierten Hörtest („extrem resonant, eine sticht heraus“):</p>
+    <ul>
+      <li><b>Keine Leitung speist sich mehr selbst</b>: In der bisherigen Matrix gab jede der 4 Leitungen die Hälfte ihres Signals an sich selbst zurück. Das wirkte wie vier kräftige Kammfilter. In kleinen und mittleren Räumen stand so eine tiefe Mode bis zu 16 dB über ihren Nachbarn, in der Grundeinstellung etwa 164 Hz um 10 dB. Die neue Matrix ist ebenfalls verlustfrei, hat aber eine leere Diagonale, also keine Selbstrückkopplung. Dazu kommen neu gewählte Leitungslängen. Im Testraster (Size 9 bis 12 Uhr, Absorb bis 10 Uhr) ragt die lauteste Mode jetzt höchstens 11 statt 16 dB heraus. Über 55 Einstellungen gemessen sind es im Mittel 7 statt 8,7 dB, und nur noch 8 statt 22 Einstellungen liegen über 10 dB.</li>
+      <li><b>Warm und Drive im Hold kippen nicht mehr in einen Ton</b>: Jede Sättigung, die eine verlustfreie Schleife auf Pegel hält, bevorzugt die lauteste Mode ein wenig. Über die tausenden Durchläufe eines Holds blieb so oft ein einzelner Sinus übrig. Ein gehaltener Akkord endete nach 5–30 s zu 78–100 % in einem Ton, ein lauter Rauschstoß mit Drive zu 95 %. Auf dem Hold-Plateau bleibt die Schleife jetzt in allen drei Modi linear: Die Wärme blendet aus, Drive nutzt dort die weichere Kennlinie von Warm. Ein Akkord behält seine Töne wie bei Soft, und Drive-Holds sacken nicht mehr um 5–10 dB ab. Abklingende Fahnen und Bloom behalten die volle Sättigung.</li>
+    </ul>
+    <p><b>Runde 3:</b> Pre-Delay auf dem Schalter, Mix auf Blend, glattere schnelle Körner.</p>
     <ul>
       <li><b>Pre-Delay auf dem Schalter</b> (BND / LRP / JMP): 10, 50 oder 250 ms. Umschalten blendet in 30 ms über, ohne Bandjaulen und ohne Knacken. Mit Reverse stellt derselbe Schalter die Stücklänge ein: 114, 210 oder 385 ms.</li>
       <li><b>Mix wieder auf dem Blend-Regler</b>, stufenlos von trocken bis nur Hall.</li>
@@ -212,8 +217,8 @@ footer{color:var(--muted);font-size:14px}
     <p><b>Charakter</b> (Schalter): wie stark die Schleife sättigt. Jeder Durchlauf geht durch eine symmetrische Kennlinie auf Basis eines Chebyshev-Polynoms 3. Grades, wie beim Vorbild. Sie fügt vor allem den 3. Oberton zu und lässt die Abklingzeit unverändert. Je lauter die Fahne, desto mehr.</p>
     <ul>
       <li><b>Sanft</b>: leichte Wärme auf lauten Fahnen, Hold bleibt sauber stehen.</li>
-      <li><b>Warm</b>: kräftiger, Hold-Flächen färben sich und dunkeln langsam ab.</li>
-      <li><b>Drive</b>: kräftige Sättigung, die Schleife knurrt und verdichtet. Laute Holds sacken langsam in die Sättigung ab, wie bei Band.</li>
+      <li><b>Warm</b>: kräftiger auf abklingenden Fahnen und im Bloom. Hold-Flächen bleiben sauber und dunkeln langsam ab.</li>
+      <li><b>Drive</b>: kräftige Sättigung, die Schleife knurrt und verdichtet. Im Hold verhält es sich wie Warm, sonst bliebe nach einigen Sekunden nur der lauteste Ton übrig.</li>
     </ul>
     <p>Leise Signale klingen in allen drei Stellungen fast gleich. Die Sättigung läuft mit doppelter Abtastrate, damit hohe Töne kein Aliasing in die Schleife falten. Nach dem Umschalten zeigen die Pegel-LEDs kurz den Modus: weiß, bernstein, rot.</p>
   </div>

@@ -21,7 +21,10 @@ ohne Modi.
 >   Chebyshev-Sättigung, Bloom bis 1,25, Körner-Modulation, schnelle CV,
 >   Tilt ±24 dB, und die zweite Hörrunde: keine stehenden hohen Töne mehr,
 >   rauere Körner, gezähmte Lautstärke; die dritte: Pre-Delay auf dem
->   Schalter, Mix wieder auf dem Regler, glattere Körner bei voller Speed
+>   Schalter, Mix wieder auf dem Regler, glattere Körner bei voller Speed;
+>   die vierte: keine Leitung speist sich mehr selbst (einzelne tiefe Moden
+>   standen in kleinen und mittleren Räumen heraus), und Warm- und
+>   Drive-Holds kippen nicht mehr in einen einzelnen Ton
 >   (siehe [docs/listening-guide.md](docs/listening-guide.md)).
 
 ## Inspiration
@@ -188,20 +191,21 @@ Weg).
 - **Sanft:** wenig Färbung (3. Oberton um −45 dB bei normalem Hall), eine
   obertonfreie Regelung hält den Pegel. Hold bleibt sauber stehen. Für
   klare Räume und reine Drones.
-- **Warm:** deutlich mehr Färbung (um −35 dB). Im Hold bleibt die Hälfte
-  davon erhalten: Die Fläche färbt sich und dunkelt langsam ab. Für Pads
-  und Dub.
+- **Warm:** deutlich mehr Färbung (um −35 dB) auf abklingenden Fahnen und
+  im Bloom. Für Pads und Dub.
 - **Drive:** kräftige Sättigung (um −30 dB, laute Fahnen und Bloom
-  deutlich mehr). Drones knurren und verdichten sich. Laute Holds sacken
-  langsam in die Sättigung ab, wie bei Band.
-- **Hold und Wärme:** Je näher Decay am Hold steht, desto weniger
-  Wärmekurve wirkt. Sonst würde sie über tausende Umläufe einzelne Töne
-  bevorzugen und die Fläche zerfiele. Bei Sanft verschwindet sie im Hold
-  ganz, bei Warm bleiben 50 %, bei Drive 70 %. Damit die Obertöne der Kurve
-  nicht doch einen Ton gewinnen lassen, bleibt bei Warm und Drive im Hold
-  und Bloom ein ganz leichter Tiefpass aktiv, auch mit Absorb links (wie
-  beim Vorbild gleichen die Tiefpässe die Obertöne aus). Sanft-Holds
-  stehen dagegen auch in den Höhen unverändert.
+  deutlich mehr). Drones im Bloom knurren und verdichten sich.
+- **Hold bleibt in allen drei Stellungen sauber:** Je näher Decay am Hold
+  steht, desto weniger Wärmekurve wirkt; im Hold ist sie aus, und Drive
+  nutzt dort die weichere Begrenzung von Warm. Jede Sättigung, die eine
+  verlustfreie Schleife auf Pegel hält, bevorzugt den lautesten Ton ein
+  wenig. Über die tausenden Umläufe eines Holds bliebe so nur ein Sinus
+  übrig: Ein gehaltener Akkord endete mit Warm und Drive früher nach
+  5–30 s zu 78–100 % in einem Ton. Jetzt behält er seine Töne wie bei
+  Sanft. Bei Warm und Drive bleibt im Hold und Bloom ein ganz leichter
+  Tiefpass aktiv, auch mit Absorb links (wie beim Vorbild gleichen die
+  Tiefpässe die Obertöne aus): Die Fläche dunkelt langsam ab. Sanft-Holds
+  stehen auch in den Höhen unverändert.
 - **Technik:** Wärmekurve und Sättigung rechnen mit doppelter Abtastrate,
   damit hohe Töne nicht in die Schleife zurückfalten. Umschalten gleitet in
   30 ms.
@@ -299,7 +303,7 @@ Weitere Tricks:
 
 | | |
 |---|---|
-| Algorithmus | Feedback-Delay-Netzwerk mit 4 Leitungen und Hadamard-Matrix (wie das Vorbild; 8 Leitungen als Vergleichs-Build), Verstärkung pro Leitung nach ihrer Länge, ruhende Laufzeiten auf ganze Samples eingerastet, Allpass-Diffusion vor jeder Leitung, Tiefpass pro Leitung, Eingangsdiffusor, 12 frühe Reflexionen |
+| Algorithmus | Feedback-Delay-Netzwerk mit 4 Leitungen (wie das Vorbild) und einer verlustfreien Matrix ohne Selbstrückkopplung (Konferenzmatrix/√3; 8 Leitungen als Vergleichs-Build mit Hadamard-Matrix), Verstärkung pro Leitung nach ihrer Länge, ruhende Laufzeiten auf ganze Samples eingerastet, Allpass-Diffusion vor jeder Leitung, Tiefpass pro Leitung, Eingangsdiffusor, 12 frühe Reflexionen |
 | Abtastrate, Format | 48 kHz, 32-Bit-Gleitkomma, Stereo |
 | Interpolation | 4-Punkt-Hermite in der Schleife (unter Modulation leicht weicher als Lagrange, gewollt) |
 | Sättigung | symmetrische Chebyshev-Wärmekurve und Sättiger mit 2× Oversampling (eigener IIR-Halbband, Spiegel < −99 dB) |

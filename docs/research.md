@@ -56,7 +56,7 @@ Zitate aus Suchmaschinen verfügbar.
 
 | Thema | Paper (wörtlich) | Aether Versio | Bewertung |
 |---|---|---|---|
-| Struktur | „4-delay feedback delay network“, „unitary feedback matrix … lossless“, „early reflections … as multiple taps in the delay network“ | 4 Leitungen, Hadamard-Matrix, 12 ER-Abgriffe (8 Leitungen als Vergleichs-Build) | passt |
+| Struktur | „4-delay feedback delay network“, „unitary feedback matrix … lossless“, „early reflections … as multiple taps in the delay network“ | 4 Leitungen, verlustfreie Matrix ohne Selbstrückkopplung (Konferenzmatrix/√3), 12 ER-Abgriffe (8 Leitungen als Vergleichs-Build mit Hadamard-Matrix) | passt; bis Runde 4 Hadamard, deren Diagonale (±½) einzelne tiefe Moden 10–18 dB herausragen ließ |
 | Unendlich | „sustain indefinitely when the feedback gain is 1.0 … of importance to frozen or infinite reverb“ | Plateau mit genau 1,0 (Hold) | passt; das Plateau macht den Punkt 1,0 nur leicht treffbar |
 | Diffusion | „allpass filters are placed before each delay“, Verstärkung „0.0 to 0.8“, Längen teilerfremd, „kept under 15 milliseconds to maintain fusion“ | Allpass vor jeder Leitung, Verstärkung 0–0,6 (Absorb bis 10 Uhr), Längen teilerfremd und unter 15 ms | Abweichung: 0,8 ließ kleine Räume mit 4 Leitungen nachklingen (Hörtest) |
 | Dämpfung | „first order low pass filters are placed in each delay branch. The filter frequencies (absorption) and the feedback gain (decay) are set uniformly for all branches“ | ein Tiefpass 1. Ordnung pro Leitung, 16 kHz → 1,2 kHz, für alle gleich; Verstärkung pro Leitung nach ihrer Länge; bei Warm und Drive im Hold ein leichter Mindest-Tiefpass | Tiefpass passt; Verstärkung abweichend (gleichmäßiges Abklingen) |
@@ -93,11 +93,16 @@ Zitate aus Suchmaschinen verfügbar.
   100 Hz entspricht Tonhöhensprüngen weit über eine Oktave; der Hall wird
   zu Audio-FM und klingt in Sekundenbruchteilen ab. Die Lesegeschwindigkeit
   ist auf ±15 % begrenzt.
-- **Chebyshev-Polynom und Hold:** Eine nichtlineare Kurve in einer
-  verlustfreien Schleife bevorzugt über tausende Umläufe einzelne Töne.
-  Deshalb blendet die Wärmekurve zum Hold hin teilweise aus, und bei Warm
-  und Drive bleibt im Hold ein leichter Tiefpass aktiv, der die Obertöne
-  ausgleicht (so wie es das Paper für die Tiefpässe beschreibt).
+- **Chebyshev-Polynom und Hold:** Jede Sättigung, die eine verlustfreie
+  Schleife auf Pegel hält, bevorzugt über tausende Umläufe den lautesten
+  Ton. Sie drückt jede Mode mit ihrem eigenen Pegel zusammen (¾ A²), mit dem
+  der anderen doppelt so stark (³⁄₂ A²). Gehaltene Akkorde endeten so mit
+  Warm und Drive zu 78–100 % in einem Sinus. Deshalb ist die Wärmekurve auf
+  dem Hold-Plateau aus, und Drive nutzt dort die weichere Begrenzung von
+  Warm. Bei Warm und Drive bleibt im Hold ein leichter Tiefpass aktiv, der
+  die Obertöne der Begrenzung ausgleicht (so wie es das Paper für die
+  Tiefpässe beschreibt). Im Bloom (Verstärkung über 1) wirkt die volle
+  Kurve, dort endet der Drone mit Sanft und Warm meist in einem Ton.
 - **Interpolation:** Nachkommaanteile der Laufzeiten kosten je Leitung
   unterschiedlich viel Höhen; im Hold blieben dadurch einzelne hohe Töne
   stehen. Ruhende Laufzeiten rasten deshalb langsam auf ganze Samples ein.

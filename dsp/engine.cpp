@@ -182,8 +182,11 @@ void Engine::ProcessChunk(const float*    in_l,
     ft.grain   = mt.grain;
     const auto& ch = params::Character(c.character);
     {
-        const float w = 1.f - (1.f - ch.hold_warmth) * params::HoldWeight(decay);
-        ft.curve      = {ch.knee, ch.ceil, w * ch.c3};
+        // On the hold plateau the loop stays (nearly) linear, so a held
+        // chord keeps its notes (see kCharacter).
+        const float hw = params::HoldWeight(decay);
+        ft.curve       = {ch.knee + hw * (ch.hold_knee - ch.knee), ch.ceil + hw * (ch.hold_ceil - ch.ceil),
+                          (1.f - hw) * ch.c3};
         // Near the hold plateau and in bloom the loop lowpass never opens
         // fully with Warm or Drive (see CharacterCurve::lp_floor); quieter,
         // decaying tails stay exactly like Soft.

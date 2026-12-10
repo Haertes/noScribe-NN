@@ -48,7 +48,13 @@ inline float SnapTarget(float d, float o)
 }
 
 #if AETHER_FDN_LINES == 4
-constexpr float kRatioTable[4]  = {0.678934f, 0.88386f, 1.148534f, 1.288673f};
+// Chosen for the zero-diagonal mix below by measuring how far the loudest
+// mode of the late tail stands above its neighbours (small and medium rooms,
+// all Absorb settings), among the best sets the one that keeps a held,
+// deeply modulated tail about as steady as before. The old set (0.679, 0.884,
+// 1.149, 1.289) with the Hadamard mix let single low-mid modes stand out by
+// up to 16 dB.
+constexpr float kRatioTable[4]  = {0.687785f, 0.817668f, 1.163180f, 1.331368f};
 constexpr float kApShareTable[4] = {0.1531f, 0.1247f, 0.1389f, 0.1163f};
 constexpr float kApMaxMsTable[4] = {14.3f, 12.1f, 10.9f, 9.2f};
 // Input injection vectors (unit length, mutually orthogonal; mono input
@@ -82,10 +88,30 @@ constexpr float ApSign(int i)
 
 // Full-scale input -> ~0.2 per line, whatever the number of lines.
 constexpr float kInputGain = AETHER_FDN_LINES == 4 ? 0.35355339f : 0.5f;
-// Normalisation of the unnormalised Hadamard butterflies.
-constexpr float kMixNorm = AETHER_FDN_LINES == 4 ? 0.5f : 0.35355339f;
+// Normalisation of the unnormalised mix (4 lines: 1 / sqrt(3), 8: 1 / sqrt(8)).
+constexpr float kMixNorm = AETHER_FDN_LINES == 4 ? 0.57735027f : 0.35355339f;
 
-// Unnormalised fast Walsh-Hadamard transform (the caller scales by kMixNorm).
+#if AETHER_FDN_LINES == 4
+// Four lines: an orthogonal matrix with a zero diagonal (a conference matrix,
+// times 1 / sqrt(3)), so no line feeds back into itself. With the Hadamard
+// matrix every line returned half of itself on each pass: four strong comb
+// filters, whose low modes rang out as single tones in small and medium
+// rooms. Here every pass moves the sound on to the three other lines.
+//   [ 0  1  1  1 ]
+//   [ 1  0 -1  1 ]
+//   [ 1  1  0 -1 ]
+//   [ 1 -1  1  0 ]
+inline void MixLoops(float* x)
+{
+    const float a = x[0], b = x[1], c = x[2], d = x[3];
+    x[0]          = b + c + d;
+    x[1]          = a - c + d;
+    x[2]          = a + b - d;
+    x[3]          = a - b + c;
+}
+#else
+// Eight lines: unnormalised fast Walsh-Hadamard transform (the diagonal is
+// only 1 / sqrt(8) here).
 inline void MixLoops(float* x)
 {
     for(int h = 1; h < Fdn::kLines; h <<= 1)
@@ -102,6 +128,7 @@ inline void MixLoops(float* x)
         }
     }
 }
+#endif
 } // namespace
 
 const float Fdn::kRatios[Fdn::kLines]  = {

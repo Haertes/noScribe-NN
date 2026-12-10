@@ -484,6 +484,101 @@ double TailPeakinessDb(const std::vector<float>& x, int sample_rate, size_t from
     std::sort(ratios.begin(), ratios.end());
     return 10.0 * std::log10(ratios[static_cast<size_t>(0.99 * static_cast<double>(ratios.size() - 1))]);
 }
+
+double ModeProminenceDb(const StereoBuffer& x, int sample_rate, size_t from, size_t to, double* at_hz)
+{
+    constexpr size_t n = 16384, hop = 4096;
+    const double     kPi = 3.14159265358979323846;
+    std::vector<double> power(n / 2, 0.0), win(n);
+    for(size_t i = 0; i < n; i++)
+        win[i] = 0.5 - 0.5 * std::cos(2.0 * kPi * static_cast<double>(i) / n);
+    std::vector<std::complex<double>> buf(n);
+    for(const auto* ch : {&x.l, &x.r})
+    {
+        for(size_t s = from; s + n <= to && s + n <= ch->size(); s += hop)
+        {
+            double e = 0.0;
+            for(size_t i = 0; i < n; i++)
+            {
+                buf[i] = std::complex<double>((*ch)[s + i] * win[i], 0.0);
+                e += std::norm(buf[i]);
+            }
+            if(e < 1e-24)
+                continue;
+            Fft(buf);
+            for(size_t k = 0; k < n / 2; k++)
+                power[k] += std::norm(buf[k]) / e;
+        }
+    }
+    const auto hz = [&](size_t k) { return static_cast<double>(k) * sample_rate / n; };
+    std::vector<size_t> peak;
+    std::vector<double> db;
+    for(size_t k = 2; k + 2 < n / 2; k++)
+    {
+        if(power[k] > power[k - 1] && power[k] >= power[k + 1] && power[k] > power[k - 2] && power[k] >= power[k + 2])
+        {
+            peak.push_back(k);
+            db.push_back(10.0 * std::log10(power[k] + 1e-30));
+        }
+    }
+    double top = -1e9;
+    for(size_t i = 0; i < peak.size(); i++)
+        if(hz(peak[i]) >= 50.0 && hz(peak[i]) <= 12000.0)
+            top = std::max(top, db[i]);
+    double best = 0.0, best_hz = 0.0;
+    std::vector<double> near;
+    for(size_t i = 0; i < peak.size(); i++)
+    {
+        const double f = hz(peak[i]);
+        if(f < 50.0 || f > 12000.0 || db[i] < top - 30.0)
+            continue;
+        near.clear();
+        for(size_t j = 0; j < peak.size(); j++)
+        {
+            const double r = hz(peak[j]) / f;
+            if(j != i && r > 0.70710678 && r < 1.41421356)
+                near.push_back(db[j]);
+        }
+        if(near.size() < 4)
+            continue;
+        std::nth_element(near.begin(), near.begin() + near.size() / 2, near.end());
+        const double e = db[i] - near[near.size() / 2];
+        if(e > best)
+        {
+            best    = e;
+            best_hz = f;
+        }
+    }
+    if(at_hz != nullptr)
+        *at_hz = best_hz;
+    return best;
+}
+
+double DominantToneShare(const std::vector<float>& x, int sample_rate, size_t from)
+{
+    (void)sample_rate;
+    constexpr size_t n   = size_t{1} << 16;
+    const double     kPi = 3.14159265358979323846;
+    if(x.size() < from + n)
+        return 0.0;
+    std::vector<std::complex<double>> buf(n);
+    for(size_t i = 0; i < n; i++)
+        buf[i] = (0.5 - 0.5 * std::cos(2.0 * kPi * static_cast<double>(i) / n)) * x[from + i];
+    Fft(buf);
+    double total = 0.0;
+    size_t strongest = 10;
+    for(size_t k = 10; k < n / 2; k++)
+    {
+        total += std::norm(buf[k]);
+        if(std::norm(buf[k]) > std::norm(buf[strongest]))
+            strongest = k;
+    }
+    double near = 0.0;
+    for(size_t k = strongest - 4; k <= strongest + 4 && k < n / 2; k++)
+        near += std::norm(buf[k]);
+    return total > 0.0 ? near / total : 0.0;
+}
+
 ToneSpectrum AnalyzeTone(const std::vector<float>& x, int sample_rate, size_t from, double hz,
                          double tol_hz)
 {
@@ -499,7 +594,7 @@ ToneSpectrum AnalyzeTone(const std::vector<float>& x, int sample_rate, size_t fr
         buf[i]         = w * x[from + i];
     }
     Fft(buf);
-    double       fund = 0.0, harm = 0.0, other = 0.0, h[6] = {};
+    double       fund = 0.0, harm = 0.0, other = 0.0, other_audible = 0.0, h[6] = {};
     const double nyq  = 0.5 * sample_rate;
     for(size_t k = 1; k < n / 2; k++)
     {
@@ -518,7 +613,11 @@ ToneSpectrum AnalyzeTone(const std::vector<float>& x, int sample_rate, size_t fr
                 h[m] += p;
         }
         else
+        {
             other += p;
+            if(f < 20000.0)
+                other_audible += p;
+        }
     }
     const auto db = [&](double p) { return p > 0.0 && fund > 0.0 ? 10.0 * std::log10(p / fund) : -300.0; };
     // Parseval with a Hann window (sum w^2 = 3n/8): one-sided bin power of a
@@ -528,6 +627,7 @@ ToneSpectrum AnalyzeTone(const std::vector<float>& x, int sample_rate, size_t fr
         r.h[m] = db(h[m]);
     r.harmonics_db = db(harm);
     r.other_db     = db(other);
+    r.other_audible_db = db(other_audible);
     return r;
 }
 

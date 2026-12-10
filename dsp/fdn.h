@@ -11,7 +11,9 @@
 //   y_i = read line_i at D_i (1 + m)              interpolated; m = modulation
 //   wet = sum c_i * y_i                           orthogonal L/R tap patterns
 //   z_i = DcBlock(Sat(Warm(AGC * g * LP(y_i))))   bounded, 2x oversampled
-//   v   = Hadamard(z) / sqrt(N)                   orthonormal, lossless
+//   v   = M z                                     orthonormal, lossless; with
+//                                                 4 lines M has a zero diagonal
+//                                                 (no line feeds itself)
 //   line_i.write(Allpass_i(v_i + b_i * input))    lossless
 // g is the decay per pass (exactly 1 on the hold plateau, up to 1.25 in
 // bloom for the mean loop), LP a first-order lowpass (Absorb; exact bypass
@@ -70,8 +72,9 @@ class Fdn
     }
 
     // Loop lengths relative to the mean length (arithmetic mean = 1), chosen
-    // by a search that penalises near-simple ratios between any two lines and
-    // coinciding two-pass echo times.
+    // by a search: 4 lines against single modes standing out of the late
+    // tail (see fdn.cpp), 8 lines against near-simple ratios and coinciding
+    // two-pass echo times.
     static const float kRatios[kLines];
     // Share of each loop taken by its allpass, and the allpass length limit
     // in ms (the share applies until the limit is reached).
