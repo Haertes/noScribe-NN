@@ -1,0 +1,6 @@
+[submodule "aether-versio/lib/libDaisy"]
+	path = aether-versio/lib/libDaisy
+	url = https://github.com/electro-smith/libDaisy.git
+[submodule "aether-versio/lib/DaisySP"]
+	path = aether-versio/lib/DaisySP
+	url = https://github.com/electro-smith/DaisySP.git
