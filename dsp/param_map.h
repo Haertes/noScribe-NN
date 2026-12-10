@@ -44,8 +44,12 @@ constexpr float kSizeGlideTau  = 0.002f; // s
 // ----------------------------------------------------------- Pre-Delay ----
 // Exponential 7..500 ms (12:00 = ~59 ms), independent of Size. Delays the
 // whole wet path (early reflections and tail), never the dry signal.
-// Changes glide like Size: a fast move bends the pitch of what is in the
-// buffer (up to -1 octave / +7 semitones), it never clicks.
+// On the module Pre-Delay sits on the three-way switch (BND/LRP/JMP):
+// short, medium, long (kPreDelayStepMs). A step of the control by more than
+// kPreDelayJump within one block (a switch flip) crossfades from the old
+// delay to the new one (30 ms, see predelay.h). Smaller changes (a CV, the
+// engine's own tests) glide like Size: a fast move bends the pitch of what
+// is in the buffer (up to -1 octave / +7 semitones), it never clicks.
 constexpr float kPreDelayMinMs     = 7.f;
 constexpr float kPreDelayMaxMs     = 500.f;
 constexpr float kPreDelayMaxSlew   = 4.f;    // samples per sample
@@ -71,11 +75,24 @@ inline float PreDelaySamples(float predelay, float sample_rate)
            * std::pow(kPreDelayMaxMs / kPreDelayMinMs, Clamp(predelay, 0.f, 1.f));
 }
 
+constexpr float kPreDelayStepMs[3] = {10.f, 50.f, 250.f};
+constexpr float kPreDelayJump      = 0.1f; // share of the control range per block
+
+// Control value (0..1 on the curve above) for a switch position 0 / 1 / 2.
+inline float PreDelayFromSwitch(int position)
+{
+    const float ms = kPreDelayStepMs[position < 0 ? 0 : (position > 2 ? 2 : position)];
+    return std::log(ms / kPreDelayMinMs) / std::log(kPreDelayMaxMs / kPreDelayMinMs);
+}
+
 // ------------------------------------------------------------- Reverse ----
-// With Reverse on, the Pre-Delay knob sets the length of the reversed
-// segments instead: exponential 42..500 ms (12:00 = ~145 ms). The reversed
-// audio replaces the pre-delayed signal at the input of the reverb.
-constexpr float kReverseMinMs = 42.f;
+// With Reverse on, the Pre-Delay setting sets the length of the reversed
+// segments instead: exponential 100..500 ms on the same control (switch:
+// 114 / 210 / 385 ms). The inspiration starts at 42 ms; with only three
+// steps the short one would stutter (52 ms pieces), so the curve starts
+// higher. The reversed audio replaces the pre-delayed signal at the input
+// of the reverb.
+constexpr float kReverseMinMs = 100.f;
 constexpr float kReverseMaxMs = 500.f;
 
 inline float ReverseSamples(float predelay, float sample_rate)
@@ -427,15 +444,8 @@ inline const CharacterCurve& Character(int c)
 }
 
 // ----------------------------------------------------------------- Mix ----
-// Mix sits on the three-way switch (BND/LRP/JMP): a little, a lot, wet only
-// (for a send/return or reverse-only use). Equal-power law; a switch change
-// glides over ~20 ms.
-constexpr float kMixSteps[3] = {0.35f, 0.65f, 1.0f};
-
-inline float MixFromSwitch(int position)
-{
-    return kMixSteps[position < 0 ? 0 : (position > 2 ? 2 : position)];
-}
+// Mix sits on the Blend knob: dry only (left) to wet only (right), equal-power
+// law, smoothed at ~20 Hz.
 
 inline void EqualPowerMix(float mix, float& dry_gain, float& wet_gain)
 {

@@ -132,6 +132,7 @@ class Engine
     float           in_lp_[2]   = {0.f, 0.f}; // input bandwidth (one pole)
     float           in_lp_coeff_ = 1.f;
     float           mean_len_ = 0.f;
+    float           predelay_held_ = 0.f; // Pre-Delay control after jump handling
     bool            first_    = true;
 
     // Fault recovery: clear the delay memory over several blocks, then fade in.

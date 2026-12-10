@@ -3,6 +3,55 @@
 Zu jedem Entwicklungsschritt: welche Dateien anhören und worauf achten.
 Die Dateien erzeugt `build/desktop/aether_render` in `renders/`.
 
+## Feedback-Runde 3: Körner bei voller Speed, Pre-Delay auf dem Schalter
+
+Rückmeldung: Die Körner klingen bei voll aufgedrehter Speed sehr kaputt.
+Pre-Delay lieber auf den Kippschalter.
+
+**Körner:** Bei 256 Hz entstehen pro Sekunde und Leitung 256 Körner. Mit
+den 1,5-ms-Blenden aus Runde 2 und zufälligen Kornlängen wurde ein Ton dort
+fast nur noch Knistern: Die Höhen zwischen 1,5 und 6 kHz lagen nur 8 dB
+unter dem Ton (vor Runde 2: 18 dB). Jetzt werden die Blenden ab 45 Hz
+(2 Uhr) mit Speed länger und die Kornlängen gleichmäßiger, bis die Körner
+ganz rechts wieder voll überlappen. Der Übergang folgt der dritten Potenz
+der Oktavlage, die Rauheit steigt also gleichmäßig an, statt in der Mitte
+einen Buckel zu machen. Bis 2 Uhr bleibt alles wie in Runde 2. Jedes Korn
+behält die Blende, mit der es begonnen hat: Ein Speed-Sprung schaltet
+nichts mitten im Korn um.
+
+| Höhen (1,5–6 kHz) re. Ton, Sinus 440 Hz, Depth 3:30 | 21 Hz | 45 Hz | 74 Hz | 100 Hz | 155 Hz | 256 Hz |
+|---|---|---|---|---|---|---|
+| vor Runde 2 | −39 | −37 | −34 | −31 | −26 | −18 |
+| Runde 2 | −35 | −26 | −22 | −18 | −13 | −8,5 |
+| jetzt | −35 | −26 | −24 | −25 | −22 | −19 |
+
+Kompromiss: Voll überlappende Körner verlieren mehr Energie (die Summe
+zweier unabhängiger Lesungen ist leiser als jede einzelne). Ein Hold mit
+tiefen Körnern bei voller Speed verliert in großen Räumen jetzt etwa
+3–5 dB in 10 s in den Tiefen (Runde 2: unter 1 dB, vor Runde 2: 1–3 dB).
+
+**Pre-Delay auf dem Schalter, Mix auf dem Regler:**
+- BND / LRP / JMP: 10, 50 oder 250 ms. Die Beispiel-Settings des Vorbilds
+  nutzen 7 ms (Coffin, Plate), 40–60 ms (Room, Hall, Ambient) und
+  210–500 ms (Reverse, Heaven).
+- Umschalten blendet in 30 ms von der alten zur neuen Verzögerung über.
+  Ein Gleiten (wie beim Drehen des alten Reglers) hätte bei jedem Umlegen
+  einen Bandjauler erzeugt, im Test lag dabei die Energie neben dem Ton bei
+  −12 dB, mit Überblendung bei −44 dB.
+- Mit Reverse stellt der Schalter die Stücklänge ein: 114, 210 oder
+  385 ms. Die Kurve beginnt jetzt bei 100 statt 42 ms, sonst wäre die
+  kürzeste Stufe ein 52-ms-Stottern.
+- Mix sitzt wieder stufenlos auf Blend (Werte der Beispiel-Settings:
+  10:30 statt 35 %, 1:30 statt 65 %, ganz rechts statt 100 %).
+- Pre-Delay folgt keiner CV mehr (Schalter haben am Versio keinen
+  CV-Eingang). Dafür folgt jetzt Mix der Blend-CV.
+
+| Datei | Worauf achten |
+|---|---|
+| `01_koerner_voll_melodie__vorher_jetzt.mp3` | Melodie, Hall, Depth 3:30, Speed ganz rechts: kaputt oder gleichmäßig? |
+| `02_koerner_sweep_melodie__vorher_jetzt.mp3` | Speed fährt in 12 s von 12 Uhr bis ganz rechts: steigt die Rauheit gleichmäßig? |
+| `03_predelay_schalter_drums__vorher_jetzt.mp3` | Drums, Room; vorher dreht der Regler in Sprüngen 10 → 50 → 250 ms (Jaulen), jetzt wird der Schalter umgelegt. |
+
 ## Feedback-Runde 2: Resonanzen, rauere Körner, Lautstärke
 
 Rückmeldung nach dem Paper-Abgleich: Die 4-Leitungs-Version klingt zum Teil

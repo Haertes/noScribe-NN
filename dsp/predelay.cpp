@@ -9,6 +9,7 @@ namespace aether
 namespace
 {
 constexpr float kRevFadeSec    = 0.02f;  // reverse on/off crossfade
+constexpr float kJumpFadeSec   = 0.03f;  // Pre-Delay switch crossfade
 constexpr float kOverlapShare  = 0.125f; // segment share of the boundary overlap
 constexpr float kOverlapMinSec = 0.004f;
 constexpr float kOverlapMaxSec = 0.012f;
@@ -25,6 +26,7 @@ bool PreDelay::Init(Arena& arena, float sample_rate)
     }
     sr_       = sample_rate;
     fade_inc_ = 1.f / (kRevFadeSec * sample_rate);
+    jump_inc_ = 1.f / (kJumpFadeSec * sample_rate);
     Reset();
     return true;
 }
@@ -37,6 +39,8 @@ void PreDelay::Reset()
     fading_   = false;
     heads_[0] = Head{};
     heads_[1] = Head{};
+    jump_pos_     = 1.f;
+    jump_pending_ = false;
 }
 
 void PreDelay::StartSegment(Head& h)
@@ -60,8 +64,18 @@ void PreDelay::Process(float* l, float* r, size_t n, float delay, bool reverse, 
     delay          = delay < 3.f ? 3.f : (delay > hi ? hi : delay);
     if(first_)
     {
-        delay_ = delay;
-        first_ = false;
+        delay_        = delay;
+        first_        = false;
+        jump_pending_ = false;
+    }
+    if(jump_pending_)
+    {
+        // The old read stays where it is and fades out, the new one starts
+        // at the target.
+        jump_from_    = delay_;
+        delay_        = delay;
+        jump_pos_     = 0.f;
+        jump_pending_ = false;
     }
 
     const float rl = reverse_len < static_cast<float>(kRevMin)
@@ -92,6 +106,17 @@ void PreDelay::Process(float* l, float* r, size_t n, float delay, bool reverse, 
 
     const float step = (delay - delay_) / nf;
     float       d    = delay_;
+    // Jump crossfade, equal power, gains ramped linearly within the block.
+    const bool jumping = jump_pos_ < 1.f;
+    float      j1 = 1.f, gn = 1.f, go = 0.f, gn_step = 0.f, go_step = 0.f;
+    if(jumping)
+    {
+        j1      = Clamp(jump_pos_ + jump_inc_ * nf, 0.f, 1.f);
+        gn      = std::sin(0.5f * kPi * jump_pos_);
+        go      = std::cos(0.5f * kPi * jump_pos_);
+        gn_step = (std::sin(0.5f * kPi * j1) - gn) / nf;
+        go_step = (std::cos(0.5f * kPi * j1) - go) / nf;
+    }
     for(size_t s = 0; s < n; s++)
     {
         d += step;
@@ -103,8 +128,17 @@ void PreDelay::Process(float* l, float* r, size_t n, float delay, bool reverse, 
         if(use_fwd)
         {
             // Read after the write: delay d returns the input of d samples ago.
-            out_l = gf * line_[0].ReadLagrange6(d);
-            out_r = gf * line_[1].ReadLagrange6(d);
+            float yl = line_[0].ReadLagrange6(d);
+            float yr = line_[1].ReadLagrange6(d);
+            if(jumping)
+            {
+                gn += gn_step;
+                go += go_step;
+                yl = gn * yl + go * line_[0].ReadLagrange6(jump_from_);
+                yr = gn * yr + go * line_[1].ReadLagrange6(jump_from_);
+            }
+            out_l = gf * yl;
+            out_r = gf * yr;
         }
         if(use_rev)
         {
@@ -154,6 +188,7 @@ void PreDelay::Process(float* l, float* r, size_t n, float delay, bool reverse, 
         r[s] = out_r;
     }
     delay_   = delay;
+    jump_pos_ = j1;
     rev_mix_ = m1;
     if(heads_on_ && m1 <= 0.f)
         heads_on_ = false;

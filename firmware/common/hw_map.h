@@ -14,7 +14,7 @@ namespace hwmap
 // Reverb functions in the order of the Desmodus panel labels.
 enum Function : int
 {
-    kPreDelay = 0, // Blend
+    kMix = 0,      // Blend
     kTilt,         // Tone   (bipolar)
     kDecay,        // Regen
     kSpeed,        // Speed  (modulation rate)
@@ -34,9 +34,10 @@ constexpr int kKnobIndex[kFunctionCount] = {
 // Assumed: libDaisy already reports 0 = fully CCW, 1 = fully CW.
 constexpr bool kKnobInverted[kFunctionCount] = {false, false, false, false, false, false, false};
 
-// Switches (assumed): SW_0 = character (LIM/DST/SHM), SW_1 = mix (BND/LRP/JMP).
+// Switches (assumed): SW_0 = character (LIM/DST/SHM), SW_1 = Pre-Delay
+// (BND/LRP/JMP).
 constexpr int kSwitchCharacter = daisy::DaisyVersio::SW_0;
-constexpr int kSwitchMix       = daisy::DaisyVersio::SW_1;
+constexpr int kSwitchPreDelay  = daisy::DaisyVersio::SW_1;
 
 // Switch3 position -> 0 / 1 / 2 (assumed: up = first label = 0).
 inline int SwitchToIndex(int pos)

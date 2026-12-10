@@ -20,8 +20,9 @@ ohne Modi.
 >   dem Paper zum Vorbild: 4 Leitungen, Tiefpass-Dämpfung, Diffusion (jetzt bis 0,6),
 >   Chebyshev-Sättigung, Bloom bis 1,25, Körner-Modulation, schnelle CV,
 >   Tilt ±24 dB, und die zweite Hörrunde: keine stehenden hohen Töne mehr,
->   rauere Körner, gezähmte Lautstärke (siehe
->   [docs/listening-guide.md](docs/listening-guide.md)).
+>   rauere Körner, gezähmte Lautstärke; die dritte: Pre-Delay auf dem
+>   Schalter, Mix wieder auf dem Regler, glattere Körner bei voller Speed
+>   (siehe [docs/listening-guide.md](docs/listening-guide.md)).
 
 ## Inspiration
 
@@ -45,7 +46,7 @@ Weg).
 
 | Panel (Desmodus-Beschriftung) | Aether Versio |
 |---|---|
-| Blend | **Pre-Delay** (mit Reverse: Stücklänge) |
+| Blend | **Mix** (trocken bis nur Hall) |
 | Regen | **Decay** |
 | Size | **Size** |
 | Dense | **Absorb** |
@@ -53,7 +54,7 @@ Weg).
 | Index | **Depth** (bipolar) |
 | Speed | **Speed** (Tempo der Modulation, 0,5–256 Hz) |
 | Schalter LIM / DST / SHM | **Charakter**: Sanft / Warm / Drive |
-| Schalter BND / LRP / JMP | **Mix**: 35 % / 65 % / 100 % nass |
+| Schalter BND / LRP / JMP | **Pre-Delay**: 10 / 50 / 250 ms (mit Reverse: Stücklänge) |
 | FSU-Taster / FSU-Gate | **Reverse** |
 
 ### Regler
@@ -104,11 +105,15 @@ Weg).
 - Absorb folgt CV schnell. Die Diffusion gleitet dabei in etwa 10 ms, die
   Dämpfung sofort.
 
-**Pre-Delay (Blend-Regler): Abstand zwischen Signal und Hall.**
-- Exponentiell von 7 bis 500 ms; 12 Uhr ≈ 60 ms.
-- Schnelles Drehen verbiegt die Tonhöhe des Halls wie bei einem Band. Das
-  trockene Signal bleibt unverzögert.
-- Mit Reverse stellt derselbe Regler die Stücklänge ein (siehe Reverse).
+**Mix (Blend-Regler): Anteil des Halls, equal-power.**
+- **Ganz links:** nur das trockene Signal; **12 Uhr:** beide gleich laut;
+  **ganz rechts:** nur Hall, für einen Mixer-Send oder für Reverse-Effekte.
+- Für Drums als Insert etwa 10:30, für Flächen etwa 1:30.
+- Vor dem Mix gleicht ein langsamer Pegelausgleich nur den Hall aus: Ab
+  etwa −20 dBFS RMS wird er sanft leiser (3:1), normale Fahnen bleiben
+  unberührt.
+- Dahinter sitzt ein Stereo-Limiter ab −2 dBFS. Er hält den Ausgang unter
+  −0,5 dBFS, auch bei Bloom und Drive.
 
 **Tilt: Klangwaage nur für den Hall.**
 - **12 Uhr:** neutral, mit einer kleinen Totzone.
@@ -135,8 +140,11 @@ Weg).
   Tiefe, es gibt also weder Chorus noch Doppler. Die Körner sind
   unregelmäßig lang (½- bis 2-mal) und wechseln mit einer kurzen Blende von
   1,5 ms: Jeder Wechsel hinterlässt ein leises Knistern. Langsam ändert der
-  Raum von Korn zu Korn Größe und Form, schnell knistert es und die Töne
-  bekommen Rauschseitenbänder.
+  Raum von Korn zu Korn Größe und Form, schneller knistert es und die Töne
+  bekommen Rauschseitenbänder. Ab etwa 2 Uhr (45 Hz) werden die Blenden mit
+  Speed länger und die Körner gleichmäßiger, ganz rechts überlappen sie
+  vollständig: Dort glättet es zu gleichmäßigem Rauschen, statt zu
+  zerbröseln.
 - **Ab etwa 4 Uhr** kommt der **Shimmer** dazu, eine Oktave nach oben in
   der Rückkopplung. Bis zum Rechtsanschlag wächst er zu einer steigenden
   Kaskade aus Oktaven.
@@ -152,8 +160,8 @@ Weg).
   um 12 Uhr chorusartig, ab etwa 2 Uhr glättend und schimmernd, ganz rechts
   wie ein schnelles Vibrato mit Seitenbändern.
 - **Rechts (Körner)** ist Speed die Kornrate, also neue Körner pro Sekunde
-  und Leitung. Langsam springt der Raum alle paar Sekunden, schnell raut
-  und glättet es. Tiefe, schnelle Körner dunkeln den Hall etwas ab und
+  und Leitung. Langsam springt der Raum alle paar Sekunden, um 2 Uhr raut
+  es am meisten, ganz rechts glättet es. Tiefe, schnelle Körner dunkeln den Hall etwas ab und
   verkürzen ihn, in kleinen Räumen am deutlichsten.
 - Drehen und CV gleiten, es gibt keine Sprünge. Per CV lässt sich das
   Tempo also auch fahren (Hüllkurve, LFO).
@@ -161,16 +169,13 @@ Weg).
 
 ### Schalter und Taster
 
-**Mix (BND / LRP / JMP):** Anteil des Halls, equal-power.
-- **35 %:** Hall hinter dem Signal, für Drums, Insert-Einsatz.
-- **65 %:** Hall vorne, das Signal ist noch klar zu hören.
-- **100 %:** nur Hall, für einen Mixer-Send oder für Reverse-Effekte.
-- Umschalten blendet über, es knackt nicht.
-- Vor dem Mix gleicht ein langsamer Pegelausgleich nur den Hall aus: Ab
-  etwa −20 dBFS RMS wird er sanft leiser (3:1), normale Fahnen bleiben
-  unberührt.
-- Dahinter sitzt ein Stereo-Limiter ab −2 dBFS. Er hält den Ausgang unter
-  −0,5 dBFS, auch bei Bloom und Drive.
+**Pre-Delay (BND / LRP / JMP):** Abstand zwischen Signal und Hall.
+- **10 ms:** Der Hall setzt direkt am Signal an.
+- **50 ms:** Der Hall löst sich hörbar vom Signal, der Einsatz bleibt klar.
+- **250 ms:** deutlich abgesetzt, fast wie ein Echo vor dem Raum.
+- Das trockene Signal bleibt unverzögert. Umschalten blendet in 30 ms von
+  der alten zur neuen Verzögerung über, ohne Bandjaulen und ohne Knacken.
+- Mit Reverse stellt derselbe Schalter die Stücklänge ein (siehe Reverse).
 - Die Schalterrichtung (welche Stellung oben ist) ist noch vorläufig und
   wird im Hardware-Test bestätigt.
 
@@ -204,12 +209,13 @@ Weg).
 **Reverse (FSU-Taster / FSU-Gate):** Der Taster schaltet um und rastet. Das
 Gate schaltet zusätzlich ein, solange es high ist.
 - **Was passiert:** Statt des vorverzögerten Signals bekommt der Hall das
-  Eingangssignal rückwärts, in Stücken von 42 bis 500 ms (Pre-Delay-Regler;
-  12 Uhr ≈ 145 ms).
+  Eingangssignal rückwärts, in Stücken von 114, 210 oder 385 ms
+  (Pre-Delay-Schalter). Das Vorbild beginnt bei 42 ms; mit nur drei Stufen
+  würde die kürzeste aber stottern.
 - Eine neue Stücklänge wird erst am Ende des laufenden Stücks übernommen.
   Die Stücke überlappen nur kurz (ein Achtel des Stücks, 4–12 ms), damit
   nichts knackt. Ein- und Ausschalten blendet über.
-- **Mix auf 100 %, Size und Decay ganz zu:** nur das umgedrehte Signal.
+- **Mix ganz rechts, Size und Decay ganz zu:** nur das umgedrehte Signal.
 - **Size und Decay auf:** rückwärts in einen Hall.
 
 ### LEDs
@@ -241,46 +247,44 @@ Nachhallzeiten, die in den automatischen Tests gemessen wurden.
 
 | Setting | Size | Decay | Absorb | Pre-Delay | Depth | Speed | Mix | Sonstiges |
 |---|---|---|---|---|---|---|---|---|
-| Coffin (0,2 s) | 7 | 9 | 9 | 7 | 12 | 7 | 35 % | |
-| Room (1,9 s) | 12 | 12 | 2 | 12 | 12 | 7 | 35 % | |
-| Plate (3,9 s) | 1 | 1 | 10 | 7 | 12 | 7 | 35 % | |
-| Hall (6,1 s) | 3 | 1 | 11 | 11 | 1 | 11:15 | 65 % | |
-| Ambient (13 s) | 4 | 2 | 11 | 11 | 2:30 | 11:15 oder 2:15 | 65 % | |
-| Shimmer | 4 | 2 | 11 | 11 | 5 | 11:15 | 65 % | |
-| Reverse | 7 | 7 | 7 | 4 | 12 | 7 | 100 % | Reverse an |
-| Heaven | 5 | 5 | 7 | 5 | 12 | 7 | 65 % | endloser Bloom |
+| Coffin (0,2 s) | 7 | 9 | 9 | 10 ms | 12 | 7 | 10:30 |  |
+| Room (1,9 s) | 12 | 12 | 2 | 50 ms | 12 | 7 | 10:30 |  |
+| Plate (3,9 s) | 1 | 1 | 10 | 10 ms | 12 | 7 | 10:30 |  |
+| Hall (6,1 s) | 3 | 1 | 11 | 50 ms | 1 | 11:15 | 1:30 |  |
+| Ambient (13 s) | 4 | 2 | 11 | 50 ms | 2:30 | 11:15 oder 2:15 | 1:30 |  |
+| Shimmer | 4 | 2 | 11 | 50 ms | 5 | 11:15 | 1:30 |  |
+| Reverse | 7 | 7 | 7 | 250 ms | 12 | 7 | 5 | Reverse an |
+| Heaven | 5 | 5 | 7 | 250 ms | 12 | 7 | 1:30 | endloser Bloom |
 
 ### Patch-Ideen: Techno
 
 | Name | Size | Decay | Absorb | Pre-Delay | Tilt | Depth | Speed | Mix | Charakter | Idee |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Kick-Room | 11:30 | 11:30 | 2:30 | 12:30 | 1:30 | 12 | 11:15 | 35 % | Sanft | Kurzer, dunkler Raum, der hinter dem Schlag einsetzt; Tilt rechts hält den Bass sauber. |
-| Metall-Kiste | 7:45 | 1:15 | 7 | 7 | 12:30 | 12 | 11:15 | 35 % | Drive | Winziger, ungedämpfter Raum: ein knurrender Resonator. Size stimmt ihn, perfekt für Claps und Hats. |
-| Dub-Platte | 1 | 2:45 | 12:30 | 2 | 11 | 1:15 | 8:30 | 35 % | Warm | Dunkle, lange Fahne, deren Raum leicht wandert, für Snare-Throws. |
-| Hold-Pad | 3:30 | 4 | 1 | 10 | 1 | 10:30 | 9:30 | 35 % | Sanft | Einen Akkord-Stab spielen, dann Ruhe: Er steht als Fläche unter dem Track. Decay zurück auf 2 Uhr lässt ihn ausklingen. |
-| Reverse-Throw | 12:30 | 1 | 11 | 1:15 | 12:30 | 12 | 11:15 | 65 % | | Gate vom Sequencer auf den FSU-Gate-Eingang, nur auf dem letzten Schlag vor dem Break: rückwärts angesaugte Hits (Stücke ≈ 200 ms). |
+| Kick-Room | 11:30 | 11:30 | 2:30 | 50 ms | 1:30 | 12 | 11:15 | 10:30 | Sanft | Kurzer, dunkler Raum, der hinter dem Schlag einsetzt; Tilt rechts hält den Bass sauber. |
+| Metall-Kiste | 7:45 | 1:15 | 7 | 10 ms | 12:30 | 12 | 11:15 | 10:30 | Drive | Winziger, ungedämpfter Raum: ein knurrender Resonator. Size stimmt ihn, perfekt für Claps und Hats. |
+| Dub-Platte | 1 | 2:45 | 12:30 | 250 ms | 11 | 1:15 | 8:30 | 10:30 | Warm | Dunkle, lange Fahne, deren Raum leicht wandert, für Snare-Throws. |
+| Hold-Pad | 3:30 | 4 | 1 | 50 ms | 1 | 10:30 | 9:30 | 10:30 | Sanft | Einen Akkord-Stab spielen, dann Ruhe: Er steht als Fläche unter dem Track. Decay zurück auf 2 Uhr lässt ihn ausklingen. |
+| Reverse-Throw | 12:30 | 1 | 11 | 50 ms | 12:30 | 12 | 11:15 | 1:30 |  | Gate vom Sequencer auf den FSU-Gate-Eingang, nur auf dem letzten Schlag vor dem Break: rückwärts angesaugte Hits (Stücke 210 ms). |
 
 Weitere Tricks:
 - **Size per LFO:** sanfte Bandleier. Per Hüllkurve gibt es Doppler-Swooshes.
 - **Decay per CV in den Bloom:** für Fills und Breaks.
 - **Speed per Hüllkurve** (Depth etwa 2 Uhr): Jeder Schlag lässt den Hall
   kurz aufrauen und beruhigt ihn dann wieder.
-- **Pre-Delay per Hüllkurve:** Der Hall springt mit einem Tonhöhen-Swoosh
-  nach hinten.
 
 ### Patch-Ideen: Ambient
 
 | Name | Size | Decay | Absorb | Pre-Delay | Tilt | Depth | Speed | Mix | Charakter | Idee |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Endlosfläche | 4 | 4 | 12 | 11 | 12 | 2:45 | 9 | 65 % | Sanft | Hold mit langsam wechselnden Körnern: Töne schichten sich zu einer Wolke, deren Raum sich alle paar Sekunden verschiebt. |
-| Shimmer-Wolke | 4:15 | 3:30 | 11 | 11:30 | 12:30 | 5 | 10 | 65 % | Sanft | Steigende Oktaven über einem großen Raum. |
-| Chorus-Hall | 3 | 2:15 | 11:30 | 10:30 | 12 | 9 | 8:15 | 65 % | Sanft | Breiter, schwebender Hall für Pads und Gitarren. |
-| Reverse-Swells | 3 | 2 | 10:30 | 2:30 | 12 | 2 | 11:15 | 65 % | Sanft, Reverse an | Jeder Ton schwillt rückwärts an (Stücke ≈ 270 ms) und mündet in einen Hall. |
-| Warmer Bloom | 2:30 | 5 | 12:30 | 9:30 | 11:30 | 10 | 8 | 65 % | Warm | Ein Akkord genügt: Er blüht zu einem warmen Drone auf. Size langsam drehen für Glides, Absorb färbt ihn. |
+| Endlosfläche | 4 | 4 | 12 | 50 ms | 12 | 2:45 | 9 | 1:30 | Sanft | Hold mit langsam wechselnden Körnern: Töne schichten sich zu einer Wolke, deren Raum sich alle paar Sekunden verschiebt. |
+| Shimmer-Wolke | 4:15 | 3:30 | 11 | 50 ms | 12:30 | 5 | 10 | 1:30 | Sanft | Steigende Oktaven über einem großen Raum. |
+| Chorus-Hall | 3 | 2:15 | 11:30 | 50 ms | 12 | 9 | 8:15 | 1:30 | Sanft | Breiter, schwebender Hall für Pads und Gitarren. |
+| Reverse-Swells | 3 | 2 | 10:30 | 250 ms | 12 | 2 | 11:15 | 1:30 | Sanft, Reverse an | Jeder Ton schwillt rückwärts an (Stücke 385 ms) und mündet in einen Hall. |
+| Warmer Bloom | 2:30 | 5 | 12:30 | 10 ms | 11:30 | 10 | 8 | 1:30 | Warm | Ein Akkord genügt: Er blüht zu einem warmen Drone auf. Size langsam drehen für Glides, Absorb färbt ihn. |
 
 Weitere Tricks:
 - **Hold als Looper:** Decay in den Hold, einspielen, dann aufhören: Die
-  Fläche steht. Mit Mix auf 35 % lässt sich darüber spielen (neue Töne
+  Fläche steht. Mit Mix auf etwa 10:30 lässt sich darüber spielen (neue Töne
   schichten sich dazu); Decay zurück, um die Fläche ausklingen zu
   lassen.
 - **Speed langsam durchdrehen** (Depth links): Der Chorus wird vom
@@ -301,9 +305,9 @@ Weitere Tricks:
 | Sättigung | symmetrische Chebyshev-Wärmekurve und Sättiger mit 2× Oversampling (eigener IIR-Halbband, Spiegel < −99 dB) |
 | Nachhall | 0,15 s bis unendlich; Hold bei Decay ≈ 4 Uhr, Bloom darüber |
 | Latenz trocken | keine zusätzliche (Codec-Latenz der Hardware) |
-| Steuerrate | 2 kHz (Blöcke à 24 Samples), Werte pro Sample interpoliert; Size, Pre-Delay, Decay und Absorb mit Ausreißerfilter (Median aus 3) und Glättung, die beim Bewegen bis 400 Hz aufmacht |
+| Steuerrate | 2 kHz (Blöcke à 24 Samples), Werte pro Sample interpoliert; Size, Decay und Absorb mit Ausreißerfilter (Median aus 3) und Glättung, die beim Bewegen bis 400 Hz aufmacht; Pre-Delay-Schalter mit 30 ms Überblendung |
 | Pegel | langsamer Pegelausgleich auf dem Hall (ab −20 dBFS RMS, 3:1), Limiter am Ausgang (−2 dBFS) |
-| Speicher | 1,3 MB im SDRAM, ~109 KB Flash (von 128 KB) |
+| Speicher | 1,3 MB im SDRAM, ~111 KB Flash (von 128 KB) |
 | Prozessorlast | geschätzt 35–55 % bei 480 MHz, siehe unten |
 | Sicherheit | NaN/Inf-Erkennung pro Block mit Neustart des Halls, Denormal-Schutz, DC-Blocker in Ein- und Rückkopplungsweg, Stereo-Limiter |
 

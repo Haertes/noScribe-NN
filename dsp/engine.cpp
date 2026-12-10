@@ -104,6 +104,7 @@ void Engine::ProcessChunk(const float*    in_l,
         predelay_smooth_.Reset(c.predelay);
         size_glide_.Reset(params::SizeToMeanLength(c.size, sr_));
         predelay_glide_.Reset(params::PreDelaySamples(c.predelay, sr_));
+        predelay_held_ = c.predelay;
         decay_smooth_.Reset(c.decay);
         mix_smooth_.Reset(c.mix);
         absorb_smooth_.Reset(c.absorb);
@@ -129,8 +130,25 @@ void Engine::ProcessChunk(const float*    in_l,
     // ---- control path (block rate) ----
     // Outlier rejection, then smoothing that opens up while a control moves
     // (Size, Pre-Delay, Decay and Absorb follow CV up to a few hundred Hz).
+    // Pre-Delay: a step (switch flip) crossfades to the new delay at once
+    // instead of gliding; while that crossfade runs, the next step waits.
+    if(std::fabs(c.predelay - predelay_held_) > params::kPreDelayJump)
+    {
+        if(!predelay_.Jumping())
+        {
+            predelay_held_ = c.predelay;
+            predelay_med_.Reset(c.predelay);
+            predelay_smooth_.Reset(c.predelay);
+            predelay_glide_.Reset(params::PreDelaySamples(c.predelay, sr_));
+            predelay_.Jump();
+        }
+    }
+    else
+    {
+        predelay_held_ = c.predelay;
+    }
     const float size     = size_smooth_.Process(size_med_.Process(c.size), dt);
-    const float predelay = predelay_smooth_.Process(predelay_med_.Process(c.predelay), dt);
+    const float predelay = predelay_smooth_.Process(predelay_med_.Process(predelay_held_), dt);
     const float decay    = decay_smooth_.Process(decay_med_.Process(c.decay), dt);
     const float absorb   = absorb_smooth_.Process(absorb_med_.Process(c.absorb), dt);
     const float mix   = mix_smooth_.Process(c.mix, OnePoleCoeff(kMixSmoothHz, dt));

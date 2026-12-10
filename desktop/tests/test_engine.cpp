@@ -647,6 +647,55 @@ void TestPreDelay()
     char msg[128];
     std::snprintf(msg, sizeof msg, "Pre-Delay jumps 7 <-> 500 ms and 2 Hz sweep: impulsiveness %.1f (< 6)", click);
     Check(click < 6.0 && AllFinite(out), msg);
+
+    {
+        // The switch steps: 10 / 50 / 250 ms.
+        bool steps_ok = true;
+        for(int pos = 0; pos < 3; pos++)
+        {
+            aether::Controls c = WetOnly(0.f, 0.5f, 0.3f);
+            c.predelay         = aether::params::PreDelayFromSwitch(pos);
+            auto         b     = MakeEngine(kSr);
+            const auto   o     = Run(*b.engine, MakeImpulse(kSr).audio, Frames(1.0), Static(c), kSr);
+            const double pk    = std::max(Peak(o.l), Peak(o.r));
+            size_t       onset = 0;
+            while(onset < o.l.size() && std::fabs(o.l[onset]) < 1e-3 * pk && std::fabs(o.r[onset]) < 1e-3 * pk)
+                onset++;
+            const double ms = 1000.0 * static_cast<double>(onset) / kSr - 50.0;
+            std::printf("  switch position %d: onset %6.1f ms (step %6.1f ms)\n", pos, ms,
+                        static_cast<double>(aether::params::kPreDelayStepMs[pos]));
+            steps_ok = steps_ok && std::fabs(ms - aether::params::kPreDelayStepMs[pos]) < 0.5;
+        }
+        Check(steps_ok, "switch steps: wet onset within 0.5 ms of 10 / 50 / 250 ms");
+    }
+    {
+        // Flipping the switch crossfades: no tape swoosh (the pitch of a sine
+        // stays put; a glide would smear it far off), no click.
+        const auto tone  = MakeSine(kSr, 440.f, 6.f, -24.f);
+        double     other[2];
+        double     clk = 0.0;
+        for(int flip = 0; flip < 2; flip++)
+        {
+            auto       b = MakeEngine(kSr);
+            const auto o = Run(*b.engine, tone.audio, Frames(6),
+                               [flip](double t, aether::Controls& c) {
+                                   c                 = WetOnly(0.f, 0.f, 0.f);
+                                   const int seq[4]  = {0, 1, 2, 1};
+                                   c.predelay        = aether::params::PreDelayFromSwitch(
+                                       flip ? seq[static_cast<int>(t / 0.3) % 4] : 1);
+                               },
+                               kSr);
+            other[flip] = AnalyzeTone(o.l, kSr, Frames(1.5), 440.0, 60.0).other_db;
+            if(flip)
+                clk = std::max(MaxClickScore(o.l, kSr, Frames(0.5), Frames(6)),
+                               MaxClickScore(o.r, kSr, Frames(0.5), Frames(6)));
+        }
+        char m2[160];
+        std::snprintf(m2, sizeof m2,
+                      "switch flips every 0.3 s on a sine: off-pitch energy %.1f dB (static %.1f, < -30), impulsiveness %.1f (< 6)",
+                      other[1], other[0], clk);
+        Check(other[1] < -30.0 && clk < 6.0, m2);
+    }
 }
 
 // Tilt: exact bypass at the centre, strong opposite shelves at the ends
@@ -1149,6 +1198,27 @@ void TestModulation()
         Check(worst < 0.3, msg);
     }
     {
+        // Fast grains get smoother (listening test: 1.5 ms fades at 256 Hz
+        // turned a tone into broadband crackle). Treble splatter of a sine,
+        // 3 kHz octave re. 440 Hz, deep grains (3:30) at 2:00 and fully CW.
+        const auto tone = MakeSine(kSr, 440.f, 6.f, -18.f);
+        double     hf[2];
+        const float sp[2] = {kSpeedFast, 1.f};
+        for(int k = 0; k < 2; k++)
+        {
+            auto       b = MakeEngine(kSr);
+            const auto o = Run(*b.engine, tone.audio, Frames(6), Static(Modded(0.7f, 0.7f, 0.3f, 0.85f, sp[k])), kSr);
+            const auto a = BandPass(o, kSr, 3000.0), f = BandPass(o, kSr, 440.0);
+            hf[k]        = ToDb((Rms(a.l, Frames(3), Frames(6)) + Rms(a.r, Frames(3), Frames(6)))
+                                / (Rms(f.l, Frames(3), Frames(6)) + Rms(f.r, Frames(3), Frames(6))));
+        }
+        char msg[160];
+        std::snprintf(msg, sizeof msg,
+                      "fast grains stay smooth: 3 kHz re. tone %.1f dB at 45 Hz, %.1f dB at 256 Hz (< -30, rise < 8 dB)",
+                      hf[0], hf[1]);
+        Check(hf[1] < -30.0 && hf[1] - hf[0] < 8.0, msg);
+    }
+    {
         // Depth and Speed moves on a sustained sine: glides, no clicks.
         const auto sine = MakeSine(kSr, 440.f, 12.f, -24.f);
         auto       box  = MakeEngine(kSr);
@@ -1173,7 +1243,7 @@ void TestModulation()
         const double click = std::max(MaxClickScore(out.l, kSr, Frames(0.5), Frames(12)),
                                       MaxClickScore(out.r, kSr, Frames(0.5), Frames(12)));
         char         msg[128];
-        // Deep grains switch between unrelated delays with 4 ms fades: on a
+        // Deep grains switch between unrelated delays with short fades: on a
         // pure sine that alone scores ~8 (granular by design; a click > 10).
         std::snprintf(msg, sizeof msg, "Depth jumps 0 <-> 1 and Speed jumps: impulsiveness %.1f (< 9)", click);
         Check(click < 9.0 && AllFinite(out), msg);
@@ -1385,7 +1455,7 @@ void TestReverse()
                               MaxClickScore(out.r, kSr, Frames(0.5), Frames(12))});
         }
         char msg[128];
-        std::snprintf(msg, sizeof msg, "toggling every 0.37 s, length 42 <-> 500 ms every 0.53 s: impulsiveness %.1f (< 6)",
+        std::snprintf(msg, sizeof msg, "toggling every 0.37 s, length 100 <-> 500 ms every 0.53 s: impulsiveness %.1f (< 6)",
                       worst);
         Check(worst < 6.0, msg);
     }

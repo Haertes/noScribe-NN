@@ -31,6 +31,15 @@ constexpr float kGrainFadeSec = 0.0015f;
 // Grain lengths vary at random between 1/2 and 2x (2^(+-kGrainJitter)): the
 // grain changes come irregularly, so the grit sounds noisy, not buzzing.
 constexpr float kGrainJitter = 1.f;
+// Fast grains get smoother: above kGrainSmoothFromHz the fade grows towards
+// the whole grain and the length jitter fades out, reaching full overlap at
+// the top of the Speed range. With 1.5 ms fades and random lengths up there,
+// several hundred changes per second turned a tone into broadband crackle
+// (listening test: "broken"); full overlap leaves the smooth noise sidebands
+// the inspiration describes for fast grains. The blend follows the cube of
+// the octave position, so the roughness still rises steadily with Speed.
+constexpr float kGrainSmoothFromHz = 45.f;
+constexpr float kGrainSmoothToHz   = 256.f;
 // LED: rate f is shown as f / (1 + f / kLedMaxHz): true at slow rates,
 // approaching kLedMaxHz at fast ones.
 constexpr float kLedMaxHz = 6.f;
@@ -57,6 +66,7 @@ void Modulator::Reset()
         // Grain clocks staggered by a quarter of the grain spacing per line.
         gph_[i] = static_cast<float>(i) / (4.f * kLines);
         gjit_[i] = 1.f;
+        gfade_[i] = 0.f;
         for(int k = 0; k < kGrainLayers; k++)
             grand_[i][k] = 0.5f * NextRandom();
     }
@@ -67,6 +77,7 @@ void Modulator::Reset()
     sig0_       = 0.f;
     led_phase_  = 0.f;
     first_      = true;
+    gfade_set_  = false;
 }
 
 float Modulator::NextRandom()
@@ -170,9 +181,25 @@ ModMode Modulator::Process(size_t n, const ModTargets& t, ModFrame* out)
         float ginc[kLines];
         for(int i = 0; i < kLines; i++)
             ginc[i] = 0.25f * kGrainDetune[i] / period_;
-        // Fade length as a share of the grain.
-        // Fade length as a share of a grain of nominal length.
-        const float fade0 = kGrainFadeSec * sr_ / period_;
+        // Fade length as a share of a grain of nominal length, growing to
+        // the whole grain at fast rates (see kGrainSmoothFromHz); the length
+        // jitter shrinks alike.
+        const float rate_now = sr_ / period_;
+        float       smooth   = Clamp(std::log(rate_now * (1.f / kGrainSmoothFromHz))
+                                       * (1.f / std::log(kGrainSmoothToHz / kGrainSmoothFromHz)),
+                                   0.f, 1.f);
+        smooth                = smooth * smooth * smooth;
+        const float fade_base = kGrainFadeSec * rate_now;
+        const float fade0     = fade_base < 1.f ? fade_base + (1.f - fade_base) * smooth : fade_base;
+        const float jitter    = kGrainJitter * 0.6931472f * (1.f - smooth);
+        // Each grain keeps the fade it started with: a Speed jump never
+        // changes the weights in the middle of a grain.
+        if(!gfade_set_)
+        {
+            for(int i = 0; i < kLines; i++)
+                gfade_[i] = fade0;
+            gfade_set_ = true;
+        }
         float       spread      = grain_start;
         const float spread_step = (grain_ - grain_start) * inv_n;
         for(size_t s = 0; s < n; s++)
@@ -199,12 +226,13 @@ ModMode Modulator::Process(size_t n, const ModTargets& t, ModFrame* out)
                 if(q != (static_cast<int>(4.f * prev) & 3))
                 {
                     grand_[i][(q + 1) & 3] = 0.5f * NextRandom();
-                    gjit_[i] = std::exp(kGrainJitter * 0.6931472f * NextRandom()); // 2^(+-jitter)
+                    gjit_[i]  = std::exp(jitter * NextRandom()); // 2^(+-jitter)
+                    gfade_[i] = fade0;
                 }
                 gph_[i] = ph;
 
                 // A shorter grain (faster clock) fades over a larger share.
-                const float fade = Clamp(fade0 * gjit_[i], 0.02f, 1.f);
+                const float fade = Clamp(gfade_[i] * gjit_[i], 0.02f, 1.f);
                 const float u    = q4 - static_cast<float>(q);
                 float       x    = (u - (1.f - fade)) / fade;
                 x             = x > 0.f ? x : 0.f;
